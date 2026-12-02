@@ -18,6 +18,10 @@ const inicialDe = t => { const c = sinArticulo(t).replace(/^[^a-z0-9]+/, '').cha
 const extension = n => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); };
 const nombreSinExt = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(0, i) : n; };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
+// Carátula de una canción (2 dic 2026). Con álbum, la del álbum. Sin álbum, solo la suya propia (`caratulaId`), nunca la
+// de otra canción. Devuelve '' si no tiene: la pantalla pone entonces la ficha base (la letra sobre un color).
+const claveCaratulaPista = ruta => 'pista|' + ruta;
+export const caratulaDe = p => (!p ? '' : p.album ? (p.albumId || '') : (p.caratulaId || ''));
 
 // ---------- IndexedDB ----------
 let _bd = null;
@@ -342,7 +346,8 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
         if (ctl.signal.aborted) { resumen.cancelado = true; break; }
         vistas.add(a.ruta);
         const previa = previas.get(a.ruta);
-        const igual = previa && previa.tamano === a.tamano && previa.modificado === a.modificado;
+        // Las canciones sin álbum leídas antes del 2 dic 2026 no tienen `caratulaId`: se vuelven a leer una vez.
+        const igual = previa && previa.tamano === a.tamano && previa.modificado === a.modificado && (previa.album || previa.caratulaId !== undefined);
         if (!igual) {
           try {
             const file = await a.abrir();
@@ -367,23 +372,28 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
               ultimaVez: previa ? previa.ultimaVez : null,
               reproducciones: previa ? previa.reproducciones : 0
             };
-            lote.push(pista);
-            albumesAfectados.add(albumId);
-            if (previa) resumen.cambiadas++; else resumen.nuevas++;
             // Carátula: una por álbum. Embebida; si no hay, cover.jpg / folder.jpg de la carpeta.
-            if (!albumesConPortada.has(albumId)) {
+            // Sin álbum (2 dic 2026): la canción no comparte carátula con nadie. Antes todas las canciones sin álbum de un
+            // artista (o sin artista) caían en el mismo «álbum» y tomaban la imagen de la primera que trajera una.
+            // Solo se usa la imagen que trae el propio archivo, guardada con su clave (`caratulaId`); si no trae, ninguna.
+            const claveCar = album ? albumId : claveCaratulaPista(a.ruta);
+            if (!album) pista.caratulaId = '';
+            if (!album || !albumesConPortada.has(albumId)) {
               let origen = et.caratula ? new Blob([et.caratula.datos], { type: et.caratula.tipo }) : null;
-              if (!origen) origen = await a.carpetaCaratula();
+              if (!origen && album) origen = await a.carpetaCaratula();
               if (origen) {
                 try {
                   const grande = await reducir(origen, 600), chica = await reducir(origen, 120);
                   const tx = db.transaction('caratulas', 'readwrite');
-                  tx.objectStore('caratulas').put({ albumId, grande, chica });
+                  tx.objectStore('caratulas').put({ albumId: claveCar, grande, chica });
                   await terminar(tx);
-                  albumesConPortada.add(albumId);
+                  if (album) albumesConPortada.add(albumId); else pista.caratulaId = claveCar;
                 } catch (e) { console.warn('Carátula no legible:', a.ruta, e); }
               }
             }
+            lote.push(pista);
+            albumesAfectados.add(albumId);
+            if (previa) resumen.cambiadas++; else resumen.nuevas++;
           } catch (e) {
             resumen.errores++; fallos.push({ ruta: a.ruta, error: String(e && e.message || e) });
             console.warn('No se pudo leer', a.ruta, e);
@@ -437,11 +447,16 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
       if (p.anio && (!g.anio || p.anio < g.anio)) g.anio = p.anio;
     }
     const portadas = new Set(await pedir(db.transaction('caratulas').objectStore('caratulas').getAllKeys()));
+    const dePista = new Set(pistas.map(p => p.caratulaId).filter(Boolean));   // carátulas propias de canciones sin álbum
     const tx = db.transaction(['albumes', 'caratulas'], 'readwrite');
     const alb = tx.objectStore('albumes'), car = tx.objectStore('caratulas');
     alb.clear();
-    for (const g of grupos.values()) alb.put({ ...g, tieneCaratula: portadas.has(g.id) });
-    for (const k of portadas) if (!grupos.has(k)) car.delete(k);
+    // Un grupo sin nombre de álbum («Sin álbum») nunca tiene carátula: sus canciones no son un mismo disco.
+    for (const g of grupos.values()) alb.put({ ...g, tieneCaratula: !!g.nombre && portadas.has(g.id) });
+    for (const k of portadas) {
+      const g = grupos.get(k);
+      if (g ? !g.nombre : !dePista.has(k)) car.delete(k);   // sin dueño, o la compartida vieja de un «Sin álbum»
+    }
     await terminar(tx);
   }
 
@@ -453,7 +468,8 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
     const [pistas, albumes] = await Promise.all([todo('pistas'), todo('albumes')]);
     cache.pistas = pistas;
     cache.porRuta = new Map(pistas.map(p => [p.ruta, p]));
-    cache.albumes = new Map(albumes.map(a => [a.id, a]));
+    // Índices hechos antes del 2 dic 2026 marcaban con carátula a los grupos «Sin álbum»: aquí se corrige al vuelo.
+    cache.albumes = new Map(albumes.map(a => [a.id, a.nombre ? a : { ...a, tieneCaratula: false }]));
     cache.version++;
     urlsCaratula.clear(); // las carátulas pueden haber cambiado
     return cache;

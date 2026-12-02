@@ -52,7 +52,9 @@ export function crearPestanas({ body, store, alCambiar, alPulsarPlay, alPulsarPr
       const on = b.dataset.tab === id;
       b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
     });
-    panel.querySelectorAll('section').forEach(s => { s.hidden = s.id !== 'p-' + id; });
+    // Solo las secciones de pestaña (hijas directas): antes se ocultaban también las <section> de adentro
+    // (la lista del Reproductor, los grupos del Inicio de Remoto) y ya no volvían a verse.
+    panel.querySelectorAll(':scope > section').forEach(s => { s.hidden = s.id !== 'p-' + id; });
     store.set('radio.pestana', id);
     if (avisar && alCambiar) alCambiar(id);
   }

@@ -2,6 +2,7 @@
 // Tiene la misma forma que `Radio` para los visualizadores: `nodes`, `ctx`, `active`.
 // Un solo <audio> y un solo <video> para toda la sesión: se cambia el `src`, no se crean más
 // (cada elemento solo puede pasar una vez por createMediaElementSource).
+import { caratulaDe } from './biblioteca.js?v=3';
 const GUARDAR_CADA = 5000;
 const aleatorioEn = (arr, desde) => {
   for (let i = arr.length - 1; i > desde; i--) {
@@ -85,7 +86,8 @@ export function crearLocal({ radio, bib }) {
     bib.guardarPistas([p]).catch(() => {});
   }
   async function cargarPortada(p) {
-    const albumId = p && p.albumId;
+    // Clave de la carátula: la del álbum o, sin álbum, la propia de la canción ('' = sin imagen: va la base).
+    const albumId = caratulaDe(p);
     if (portada.albumId === albumId) return;
     portada = { albumId, chica: null, grande: null };
     if (!albumId) { avisar(); return; }

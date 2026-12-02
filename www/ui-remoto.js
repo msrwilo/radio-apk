@@ -4,6 +4,7 @@
 // Y4 (23 nov 2026): bloque Inicio (recomendaciones de YouTube en cuadrícula) mientras no haya una búsqueda en pantalla. Sin YouTube Music desde el 24 nov 2026.
 // Y5a (23 nov 2026): fichas Inicio | Listas; «Mis listas» (propias, guardadas en el agente de Prometeo), «Agregar a una lista…» y «Guardar como lista».
 // Y5b (23 nov 2026): grupo «De mi cuenta de YouTube» (agente 0.1.10): solo leer y reproducir; «Copiar a mis listas» y «Actualizar».
+// 2 dic 2026: Recomendados con las tarjetas del Inicio, seis a la vista y «Ver más».
 // Y9 (24 nov 2026): listas de reproducción en la búsqueda (agente 0.1.14), con su propia tarjeta; se abren como las de la cuenta.
 //   «Reproducir desde aquí» en la hoja de una canción de cualquier lista.
 import { esc, tiempo, ic, elegirOpcion, pedirTexto, confirmar, ordenable } from './ui-comun.js?v=1';
@@ -27,6 +28,8 @@ export function crearRemotoUI({ seccion, store, toast, alRadio, oyendoLocal = ()
   // Recomendados del lateral de YouTube y el video al que pertenecen. El evento «estado» no los trae (agente 0.1.7):
   // llegan en el evento «siguientes», en GET /estado y en las respuestas de las órdenes. Solo valen para ese video.
   let recs = { id: null, lista: [] };
+  const RECS_CORTO = 6;    // recomendados a la vista; el resto, con «Ver más»
+  let recsTodos = null;    // id del video cuyos recomendados se abrieron completos
   let red = 'conectando';  // 'ok' | 'conectando' | 'caido'
   let es = null, reintento = 0;
   let resultados = null, buscando = false, ultimaBusqueda = '';
@@ -363,19 +366,34 @@ export function crearRemotoUI({ seccion, store, toast, alRadio, oyendoLocal = ()
   }
 
   // Bloque «Recomendados»: los del lateral de YouTube del video que suena.
+  // 2 dic 2026 (Wilo): con las mismas tarjetas del Inicio, solo los primeros RECS_CORTO y un botón «Ver más»
+  // (antes era una lista larga de renglones que dejaba el Inicio hasta abajo). Al cambiar de video se vuelve a lo corto.
   function pintarRecs() {
     const c = seccion.querySelector('.rem-recs');
     if (!c) return;
     c.hidden = !(est && est.actual);
-    if (c.hidden) { c.innerHTML = ''; return; }
-    const l = recsVigentes();
+    if (c.hidden) { c.innerHTML = ''; c.dataset.k = ''; return; }
+    const l = recsVigentes(), id = est.actual.id;
+    const todos = recsTodos === id;
+    // pintar() corre cada segundo mientras suena algo: el bloque solo se redibuja si cambió.
+    const llave = JSON.stringify([id, todos, l.map(r => r.id)]);
+    if (c.dataset.k === llave) return;
+    c.dataset.k = llave;
+    const ver = todos ? l : l.slice(0, RECS_CORTO);
     c.innerHTML = '<header class="rem-cab"><b>Recomendados</b></header>' +
-      (l.length ? `<div class="rem-lista">${l.map((r, i) => filaItem(r, `data-i="${i}"`)).join('')}</div>`
+      (l.length ? `<div class="rem-grid">${ver.map((r, i) => tarjeta(r, i)).join('')}</div>` +
+          (l.length > RECS_CORTO ? `<div class="rem-vermas"><button type="button" class="boton chico" data-a="vermas" aria-expanded="${todos}">${todos ? 'Ver menos' : `Ver más (${l.length - RECS_CORTO})`}</button></div>` : '')
         : '<p class="rem-nota rem-nota-izq">YouTube todavía no muestra recomendados para este video.</p>');
   }
   function clicRecomendado(e) {
-    const b = e.target.closest('.rem-r'); if (!b) return;
-    const r = recsVigentes()[+b.dataset.i];
+    if (e.target.closest('[data-a=vermas]')) {
+      const id = est && est.actual ? est.actual.id : null;
+      recsTodos = recsTodos === id ? null : id;
+      pintarRecs();
+      return;
+    }
+    const b = e.target.closest('.rem-tarj'); if (!b) return;
+    const r = recsVigentes()[+b.dataset.k];
     if (r) ofrecer(r);
   }
 

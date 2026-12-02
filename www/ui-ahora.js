@@ -1,9 +1,10 @@
 // Hoja «Ahora suena» y cola de reproducción (etapa 3).
 import { esc, ic, tiempo, crearHoja, ordenable, crearCaratulas, confirmar } from './ui-comun.js?v=1';
+import { caratulaDe } from './biblioteca.js?v=3';
 
 // Fila de la cola. `dato` = { i (posición en la cola), p (pista), actual }
 function filaCola(cat, { i, p, actual }) {
-  const art = cat.html({ albumId: p.albumId, tieneCaratula: !p.faltante, inicial: p.titulo });
+  const art = cat.html({ albumId: caratulaDe(p), tieneCaratula: !p.faltante, inicial: p.titulo });
   return `<div class="fila fila-cola${actual ? ' suena' : ''}${p.faltante ? ' falta' : ''}" data-i="${i}" data-r="${esc(p.ruta)}">
     <button type="button" class="fila-asa" data-asa aria-label="Arrastrar para mover">${ic('asa')}</button>
     <span class="fila-art">${art}</span>

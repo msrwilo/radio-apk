@@ -1,9 +1,9 @@
 // Guarda la app para que abra sin internet. La radio y el remoto sí necesitan conexión.
 // Red primero: si hay internet siempre se ve la versión nueva; si no, la última guardada.
-const CACHE = 'radio-fortaleza-v5';
+const CACHE = 'radio-fortaleza-v6';
 const LISTA = [
-  './', 'index.html', 'style.css?v=6', 'reproductor.css?v=4', 'remoto.css?v=7', 'app.js?v=35', 'fuentes.js?v=3', 'ui-remoto.js?v=8', 'ui-pestanas.js?v=3',
-  'id3.js?v=1', 'biblioteca.js?v=2', 'ui-reproductor.js?v=2', 'local.js?v=1', 'ui-comun.js?v=1', 'ui-ahora.js?v=1', 'maqueta.js?v=1',
+  './', 'index.html', 'style.css?v=6', 'reproductor.css?v=4', 'remoto.css?v=8', 'app.js?v=36', 'fuentes.js?v=3', 'ui-remoto.js?v=9', 'ui-pestanas.js?v=4',
+  'id3.js?v=1', 'biblioteca.js?v=3', 'ui-reproductor.js?v=3', 'local.js?v=2', 'ui-comun.js?v=1', 'ui-ahora.js?v=2', 'maqueta.js?v=2',
   'visualizers.js?v=8', 'visualizers2.js?v=14', 'vendor/three.module.min.js', 'manifest.webmanifest', 'nativa.js', 'vendor/capacitor.js',
   'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-500-italic.woff2',

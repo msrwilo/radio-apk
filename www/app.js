@@ -1,13 +1,13 @@
 import { buildVisualizers } from './visualizers.js?v=8';
 import { buildVisualizers2 } from './visualizers2.js?v=14';
 import { crearFuentes, crearSesionMedios } from './fuentes.js?v=3';
-import { crearRemotoUI } from './ui-remoto.js?v=8';
-import { crearPestanas } from './ui-pestanas.js?v=3';
-import { crearBiblioteca } from './biblioteca.js?v=2';
-import { crearLocal } from './local.js?v=1';
-import { crearBibliotecaMaqueta } from './maqueta.js?v=1';
-const APP_VERSION = 'app.js v34';
-import { crearReproductorUI } from './ui-reproductor.js?v=2';
+import { crearRemotoUI } from './ui-remoto.js?v=9';
+import { crearPestanas } from './ui-pestanas.js?v=4';
+import { crearBiblioteca } from './biblioteca.js?v=3';
+import { crearLocal } from './local.js?v=2';
+import { crearBibliotecaMaqueta } from './maqueta.js?v=2';
+const APP_VERSION = 'app.js v36';
+import { crearReproductorUI } from './ui-reproductor.js?v=3';
 const STREAM_URL = 'https://radio.lafortalezaceramica.com/mp3.ogg';
 const THREE_SOURCES = [
 './vendor/three.module.min.js',

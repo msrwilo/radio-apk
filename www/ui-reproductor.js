@@ -1,8 +1,8 @@
 // Pestaña Reproductor (etapa 3): biblioteca con vistas, filtros, índice A–Z, buscador, detalle, listas y favoritos.
 // Las pantallas de la etapa 2 (vacío, elegir carpeta, avance, volver a conectar) siguen igual y se muestran cuando no hay biblioteca que mostrar.
 import { esc, num, tiempo, duracionLarga, ic, crearHoja, elegirOpcion, pedirTexto, confirmar, crearCaratulas, crearVirtual, ordenable, pulsacionLarga, empujar, cerrarItem } from './ui-comun.js?v=1';
-import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=1';
-import { normalizar } from './biblioteca.js?v=2';
+import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=2';
+import { normalizar, caratulaDe } from './biblioteca.js?v=3';
 
 const VISTAS = [
   { id: 'canciones', n: 'Canciones', i: 'cancion' }, { id: 'albumes', n: 'Álbumes', i: 'album' }, { id: 'artistas', n: 'Artistas', i: 'artista' },
@@ -107,7 +107,8 @@ export function crearReproductorUI({ seccion, biblioteca: bib, local, store, acc
     memo = { clave, L, albumes: null, artistas: null, generos: null, anios: null };
     return memo;
   }
-  const tieneCar = p => { const a = bib.cache.albumes.get(p.albumId); return !!(a && a.tieneCaratula); };
+  // Con álbum, la carátula del álbum; sin álbum, solo la propia de la canción (2 dic 2026).
+  const tieneCar = p => { if (!p.album) return !!p.caratulaId; const a = bib.cache.albumes.get(p.albumId); return !!(a && a.tieneCaratula); };
   function agrupar(L, clavePista, hacer) {
     const m = new Map();
     for (const p of L) { const k = clavePista(p); let g = m.get(k); if (!g) { g = hacer(k, p); m.set(k, g); } g.n++; g.dur += p.duracion || 0; g.pistas.push(p); }
@@ -187,7 +188,7 @@ export function crearReproductorUI({ seccion, biblioteca: bib, local, store, acc
   // ---------- Filas ----------
   const marca = p => (local && local.pista && local.pista.ruta === p.ruta) ? ' suena' : '';
   function filaPista(p, { top = null, numero = null, asa = false, i = null } = {}) {
-    const art = numero != null ? `<span class="fila-n">${esc(numero || '·')}</span>` : `<span class="fila-art">${cat.html({ albumId: p.albumId, tieneCaratula: !p.faltante && tieneCar(p), inicial: p.titulo })}</span>`;
+    const art = numero != null ? `<span class="fila-n">${esc(numero || '·')}</span>` : `<span class="fila-art">${cat.html({ albumId: caratulaDe(p), tieneCaratula: !p.faltante && tieneCar(p), inicial: p.titulo })}</span>`;
     const sub = p.faltante ? 'No encontrada' : [nombreArtista(p) === 'Artista desconocido' && !p.artista ? 'Artista desconocido' : nombreArtista(p), p.album].filter(Boolean).join(' · ');
     return `<div class="fila${marca(p)}${p.favorito ? ' es-fav' : ''}${p.faltante ? ' falta' : ''}${numero != null ? ' numerada' : ''}" data-r="${esc(p.ruta)}"${i != null ? ` data-i="${i}"` : ''}${top != null ? ` style="top:${top}px"` : ''}>
       ${asa ? `<button type="button" class="fila-asa" data-asa aria-label="Arrastrar para mover">${ic('asa')}</button>` : ''}

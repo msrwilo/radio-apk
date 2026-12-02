@@ -92,6 +92,7 @@
 @media (prefers-reduced-motion:reduce){.rem-rancio .rem-sonando,.rem-rancio .rem-colab,.rem-rancio .rem-recs{transition:none}}
 /* Y3 (23 nov 2026): bloques «A continuación» y «Recomendados». */
 .rem-recs[hidden]{display:none}
+.rem-vermas{display:flex;justify-content:center;padding-top:12px}
 .rem-recs .rem-lista,.rem-colab .rem-lista{gap:2px}
 .rem-nota-izq{text-align:left;padding:4px 6px 2px}
 .rem-sub{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim);padding:10px 6px 2px}

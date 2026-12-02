@@ -4,7 +4,7 @@
 //   ?maqueta=1        biblioteca llena
 //   ?maqueta=vacia    primera vez (elegir carpeta → escaneo de mentira → biblioteca)
 //   ?maqueta=permiso  carpeta guardada pero sin permiso
-import { normalizar } from './biblioteca.js?v=2';
+import { normalizar } from './biblioteca.js?v=3';
 
 const ARTISTAS = [
   { n: 'Marea Alta', g: 'Rock', a: [['Salitre', 1998], ['Muelle viejo', 2003], ['Faro', 2011]] },
