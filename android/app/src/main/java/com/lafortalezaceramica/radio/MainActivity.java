@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(MusicaPlugin.class);
+        registerPlugin(ActualizadorPlugin.class);
         super.onCreate(savedInstanceState);
         bridge.setWebViewClient(new MusicaWebViewClient(bridge));
         // 24 nov 2026 (Wilo): la app arranca directo y la radio suena sin esperar un toque.

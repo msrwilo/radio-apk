@@ -871,14 +871,38 @@ export function crearRemotoUI({ seccion, store, toast, alRadio, oyendoLocal = ()
     else if (await orden('POST', '/cola/agregar', { ...r, siguiente: op === 'sig' })) toast('Cola de Prometeo', op === 'sig' ? 'Suena a continuación' : 'Agregado al final');
   }
 
+  // Etapa U (3 dic 2026): versión del agente y su actualización (la aplica la bandeja de Prometeo).
+  async function opcionAgente() {
+    let info;
+    try { info = await api('GET', '/actualizacion', null, 2500); }
+    catch (e) { info = e && e.codigo === 404 ? { viejo: true } : null; }
+    if (!info) return null;
+    if (info.viejo) {
+      if (!versionAgente) { try { versionAgente = (await api('GET', '/salud', null, 2500)).version || '?'; } catch { /* */ } }
+      return { id: 'agente-info', texto: `Agente ${versionAgente}`, sub: 'No se actualiza solo: falta instalar la bandeja en Prometeo', icono: 'actualizar' };
+    }
+    if (info.estado === 'sin-bandeja') return { id: 'agente-info', texto: `Agente ${info.actual}`, sub: 'Prometeo no tiene la bandeja de la radio abierta', icono: 'actualizar' };
+    if (info.estado === 'bajando' || info.estado === 'aplicando') return { id: 'agente-info', texto: `Actualizando el agente a ${info.disponible || '…'}`, sub: 'La radio vuelve en unos segundos', icono: 'actualizar' };
+    if (info.disponible && info.disponible !== info.actual) return { id: 'agente-act', texto: `Actualizar el agente a ${info.disponible}`, sub: `Ahora tiene la ${info.actual}. La radio se calla unos 20 s.`, icono: 'actualizar' };
+    return { id: 'agente-act', texto: `Agente ${info.actual} · al día`, sub: info.estado === 'fallo' && info.error ? info.error : 'Buscar actualización', icono: 'actualizar' };
+  }
+
   async function menuMas() {
+    const agente = await opcionAgente();
     const op = await elegirOpcion({
       titulo: 'Control remoto',
       opciones: [
+        ...(agente ? [agente] : []),
         { id: 'ventana', texto: est && est.ventana ? 'Ocultar la ventana de Prometeo' : 'Mostrar la ventana de Prometeo', sub: 'El navegador que toca la música', icono: 'video' },
         { id: 'salir', texto: 'Salir de este dispositivo', sub: 'Pedirá la clave otra vez', icono: 'cerrar', peligro: true }
       ]
     });
+    if (op === 'agente-info') return;
+    if (op === 'agente-act') {
+      try { await api('POST', '/actualizacion', null, 8000); toast('Prometeo', 'Busca la versión nueva y, si hay, se actualiza sola'); }
+      catch (e) { toast('Remoto', mensaje(e)); }
+      return;
+    }
     if (op === 'ventana') orden('POST', '/ventana', { accion: est && est.ventana ? 'ocultar' : 'mostrar' });
     else if (op === 'salir' && await confirmar({ titulo: '¿Salir de este dispositivo?', texto: 'Para volver a entrar necesitarás la clave.', boton: 'Salir' })) salir();
   }

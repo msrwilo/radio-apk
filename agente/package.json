@@ -1,0 +1,10 @@
+{
+  "name": "radio-agente",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente de control remoto de La Fortaleza Radio (Prometeo). Etapa 6 del plan.",
+  "dependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}

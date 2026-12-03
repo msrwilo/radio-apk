@@ -5,7 +5,13 @@ name: Compilar APK
 on:
   push:
     branches: [main]
+    # Etapa U (3 dic 2026): el agente se publica con su propio flujo (agente.yml); cambiarlo no recompila la APK.
+    paths-ignore: ['agente/**', '**.md']
   workflow_dispatch:
+
+# Para crear la versión (release) de la que la app se actualiza sola.
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -47,7 +53,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace -PversionCode=${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -55,3 +61,20 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      # Etapa U (3 dic 2026): cada APK queda como versión «apk-<n>» (n = versionCode). La app la ve y se actualiza sola.
+      # Sin la llave fija no se publica: Android no dejaría instalarla encima de la anterior.
+      - name: Publicar la versión para que la app se actualice sola
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LLAVE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$LLAVE" ]; then echo "Sin llave fija: no publico la versión."; exit 0; fi
+          N=${{ github.run_number }}
+          F=La-Fortaleza-Radio-$N.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$F"
+          sha256sum "$F" > "$F.sha256"
+          H=$(cut -d' ' -f1 "$F.sha256")
+          printf 'sha256: %s\n\n%s\n' "$H" "${MENSAJE:-Compilada a mano}" > notas.txt
+          gh release create "apk-$N" "$F" "$F.sha256" --title "APK $N" --notes-file notas.txt --target "$GITHUB_SHA"

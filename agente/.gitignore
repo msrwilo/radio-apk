@@ -1,0 +1,13 @@
+# Datos de Prometeo: nunca van al repositorio ni a las versiones publicadas.
+config.json
+estado.json
+listas*.json
+reanudar.json
+bandeja.token
+*.log
+perfil-edge/
+node_modules/
+papelera/
+actualizacion/
+bandeja/bandeja.json
+*.png

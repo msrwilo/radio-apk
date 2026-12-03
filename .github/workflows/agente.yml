@@ -1,0 +1,38 @@
+# Publica el agente de Prometeo como versión «agente-<x.y.z>» (etapa U, 3 dic 2026). La bandeja de Prometeo la ve y
+# se actualiza sola. Se publica solo si cambió agente/ y esa VERSION de agente.js todavía no existe.
+name: Publicar agente
+
+on:
+  push:
+    branches: [main]
+    paths: ['agente/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Revisar que el código arranque
+        run: |
+          node --check agente/agente.js
+          for f in agente/proveedores/*.js; do node --check "$f"; done
+
+      - name: Publicar la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: |
+          V=$(grep -oP "const VERSION = '\K[0-9.]+" agente/agente.js)
+          if [ -z "$V" ]; then echo "No encontré VERSION en agente.js"; exit 1; fi
+          if gh release view "agente-$V" >/dev/null 2>&1; then echo "La versión $V ya estaba publicada: no hago nada."; exit 0; fi
+          (cd agente && zip -r -X "../agente-$V.zip" . -x '.gitignore')
+          sha256sum "agente-$V.zip" > "agente-$V.zip.sha256"
+          H=$(cut -d' ' -f1 "agente-$V.zip.sha256")
+          printf 'sha256: %s\n\n%s\n' "$H" "${MENSAJE:-Publicado a mano}" > notas.txt
+          gh release create "agente-$V" "agente-$V.zip" "agente-$V.zip.sha256" --title "Agente $V" --notes-file notas.txt --target "$GITHUB_SHA" --latest=false

@@ -1,7 +1,7 @@
 import { buildVisualizers } from './visualizers.js?v=8';
 import { buildVisualizers2 } from './visualizers2.js?v=14';
 import { crearFuentes, crearSesionMedios } from './fuentes.js?v=3';
-import { crearRemotoUI } from './ui-remoto.js?v=9';
+import { crearRemotoUI } from './ui-remoto.js?v=10';
 import { crearPestanas } from './ui-pestanas.js?v=4';
 import { crearBiblioteca } from './biblioteca.js?v=3';
 import { crearLocal } from './local.js?v=2';
@@ -773,6 +773,8 @@ let listoLocal = Promise.resolve();
 if (!WE) {
 UI = crearPestanas({ body, store, alPulsarPlay: () => togglePlay(), alPulsarPrev: () => (usaRemoto() ? RM.anterior() : local && local.anterior()), alPulsarNext: () => (usaRemoto() ? RM.siguiente() : local && local.siguiente()), alPulsarInfo: irAAhoraSuena, alCambiar: aplicarPestana, disponible: id => id !== 'reproductor' || !!(biblioteca && biblioteca.disponible()) });
 RM = crearRemotoUI({ seccion: document.getElementById('p-remoto'), store, toast: showToast, alRadio, oyendoLocal: () => F.source === 'local' });
+// Etapa U (3 dic 2026): dentro de la APK, la app busca su versión nueva en GitHub y se actualiza sola (actualizar.js).
+if (ES_APK) import('./actualizar.js?v=1').then(m => m.crearActualizador({ toast: showToast, opciones: document.querySelector('#sheet .opts') })).catch(() => {});
 RM.alCambio(() => { paintFranja(); updateMediaSession(); });
 F.onChange(() => RM.refrescar());
 aplicarPestana(UI.actual);
