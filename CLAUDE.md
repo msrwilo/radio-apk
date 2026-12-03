@@ -25,6 +25,12 @@ Etapa 5B del plan de la radio (vault: `WIKI/sistemas/radio-plan.md`). Reactivada
   - `MusicaServicio.java`: servicio en primer plano con sesión de medios (notificación, bloqueo, Bluetooth, volante). En pausa 15 min se quita solo.
 - Sin complementos de terceros para lo clave. Dependencia agregada: `androidx.media:media:1.7.0`.
 
+## Actualización sola (etapa U, 3 dic 2026)
+- Repositorio **público**. `agente/`: código del agente de Prometeo (copia de `D:\proyectos\radio\OUTPUT\agente`), con su bandeja (`agente/bandeja/`) y su instalador de una sola vez (`agente/bandeja/instalar.ps1`).
+- `.github/workflows/apk.yml`: cada push a `main` (que no sea solo `agente/` o `.md`) compila con `versionCode` = número de compilación y publica la versión `apk-<n>`; la app (`www/actualizar.js` + `ActualizadorPlugin.java`) la ofrece sola.
+- `.github/workflows/agente.yml`: si cambia `agente/` y su `VERSION` no está publicada, publica `agente-<x.y.z>`; la bandeja de Prometeo la aplica sola.
+- Nada de esto lleva secretos: la clave del Remoto vive en `config.json` de Prometeo; la llave de firma, en el secreto `DEBUG_KEYSTORE_BASE64`.
+
 ## Compilar (en ATLAS)
 1. Android Studio instalado y abierto una vez (su asistente instala el SDK). Node.js LTS.
 2. `1-preparar.cmd` (una vez) y `2-compilar.cmd` (cada vez). Sale `La-Fortaleza-Radio.apk`; si falla, `compilar.log`.
