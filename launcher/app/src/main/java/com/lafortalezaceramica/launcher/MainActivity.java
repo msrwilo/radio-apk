@@ -13,6 +13,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
+import android.view.View;
+import android.webkit.WebView;
 import android.widget.AdapterView;
 import android.widget.GridView;
 import android.widget.TextView;
@@ -34,6 +36,9 @@ public class MainActivity extends Activity {
     private TextView textoRpm;
     private TextView textoGasolina;
     private TextView textoKilometraje;
+    private View panelDatos;
+    private WebView webVisualizador;
+    private boolean mostrandoVisualizador = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     private CanbusFeatureClient canbusClient;
@@ -86,6 +91,14 @@ public class MainActivity extends Activity {
         textoRpm = findViewById(R.id.textoRpm);
         textoGasolina = findViewById(R.id.textoGasolina);
         textoKilometraje = findViewById(R.id.textoKilometraje);
+        panelDatos = findViewById(R.id.panelDatos);
+        webVisualizador = findViewById(R.id.webVisualizador);
+        webVisualizador.getSettings().setJavaScriptEnabled(true);
+        webVisualizador.getSettings().setDomStorageEnabled(true);
+        webVisualizador.getSettings().setAllowFileAccess(true);
+
+        View botonCambiarVista = findViewById(R.id.botonCambiarVista);
+        botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
 
         GridView gridApps = findViewById(R.id.gridApps);
         List<AppInfo> apps = cargarAppsInstaladas();
@@ -104,6 +117,22 @@ public class MainActivity extends Activity {
         });
 
         conectarConElCoche();
+    }
+
+    private void alternarVisualizador() {
+        mostrandoVisualizador = !mostrandoVisualizador;
+        if (mostrandoVisualizador) {
+            if (webVisualizador.getUrl() == null) {
+                webVisualizador.loadUrl("file:///android_asset/viz/index.html");
+            }
+            webVisualizador.onResume();
+            webVisualizador.setVisibility(View.VISIBLE);
+            panelDatos.setVisibility(View.GONE);
+        } else {
+            webVisualizador.onPause();
+            webVisualizador.setVisibility(View.GONE);
+            panelDatos.setVisibility(View.VISIBLE);
+        }
     }
 
     private List<AppInfo> cargarAppsInstaladas() {
@@ -146,5 +175,6 @@ public class MainActivity extends Activity {
             unbindService(canbusConnection);
         } catch (Exception ignored) {
         }
+        webVisualizador.destroy();
     }
 }
