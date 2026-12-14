@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     # Etapa U (3 dic 2026): el agente se publica con su propio flujo (agente.yml); cambiarlo no recompila la APK.
-    paths-ignore: ['agente/**', '**.md']
+    paths-ignore: ['agente/**', 'mic-test/**', '**.md']
   workflow_dispatch:
 
 # Para crear la versión (release) de la que la app se actualiza sola.
