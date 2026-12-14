@@ -192,7 +192,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         vaultOverlay.setOnClickListener(v -> cerrarVault());
         panelVelocidad.setOnClickListener(v -> abrirMapaEnBloque());
         botonAudioPrev.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
-        botonAudioPlay.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        botonAudioPlay.setOnClickListener(v -> alternarReproduccion());
         botonAudioNext.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_NEXT));
         botonVizAnterior.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizAnterior && window.vizAnterior()", null));
         botonVizSiguiente.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizSiguiente && window.vizSiguiente()", null));
@@ -237,6 +237,37 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         } catch (Exception e) {
             Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private static final String RADIO_PKG = "com.lafortalezaceramica.radio";
+
+    /**
+     * Play/pausa. Si no suena nada, se manda la tecla; y si aun asi no suena (al encender
+     * el coche el sistema cierra la radio y no queda sesion de audio a quien mandarle la
+     * tecla), se abre la radio, que retoma sola lo ultimo que sonaba, y se regresa al launcher.
+     */
+    private void alternarReproduccion() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        boolean sonaba = am != null && am.isMusicActive();
+        enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        if (sonaba) return; // era pausar
+        uiHandler.postDelayed(() -> {
+            AudioManager a = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (a != null && a.isMusicActive()) return;
+            Intent radio = getPackageManager().getLaunchIntentForPackage(RADIO_PKG);
+            if (radio == null) return;
+            radio.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(radio);
+            } catch (Exception e) {
+                return;
+            }
+            uiHandler.postDelayed(() -> {
+                Intent yo = new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(yo);
+            }, 3500);
+        }, 1200);
     }
 
     private void enviarTeclaMedia(int keyCode) {
