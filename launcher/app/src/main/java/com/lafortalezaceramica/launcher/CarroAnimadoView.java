@@ -4,198 +4,153 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
-import android.os.Handler;
-import android.os.Looper;
+import android.graphics.Shader;
 import android.util.AttributeSet;
+import android.view.Choreographer;
 import android.view.View;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.util.Enumeration;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
- * La escena del coche del launcher original: el coche de espaldas sobre la
- * carretera. No esta dibujada: son 13 imagenes (una fija y 12 cuadros con las
- * rayas corridas) que el launcher original cambia una tras otra. Aqui se hace
- * igual, con el mismo ritmo: parado se ve la fija; en marcha se ciclan los 12
- * cuadros y la velocidad solo acorta el tiempo entre cuadros
- * (50 - v/10 hasta 60 km/h, 50 - v/6 hasta 90, 50 - v/5 hasta 120, 25 ms despues).
- *
- * Las imagenes son del fabricante del coche, asi que NO van en este repositorio:
- * la primera vez se copian del APK del launcher original que ya trae el equipo
- * (RUTA_APK_ORIGINAL) a la carpeta privada de esta app. Si ese APK no existe,
- * la vista se queda lisa y la velocidad se sigue mostrando.
+ * La escena del coche, al estilo del launcher original: el coche de espaldas
+ * (un Honda City 2017, imagen propia en assets/coche/honda_city.png) sobre una
+ * carretera en perspectiva cuyas rayas corren hacia el fondo. Parado, las rayas
+ * se quedan quietas; en marcha corren mas rapido cuanto mas rapido va el coche.
+ * La carretera se dibuja por codigo, asi que no hay imagenes de terceros.
  */
-public class CarroAnimadoView extends View {
+public class CarroAnimadoView extends View implements Choreographer.FrameCallback {
 
-    private static final String RUTA_APK_ORIGINAL =
-            "/system/priv-app/QF_Launcher_Undercurrent/QF_Launcher_Undercurrent.apk";
-    // Carpeta de recursos dentro del APK original para pantalla 1280x720 / 160 dpi.
-    private static final String CARPETA_OSCURO = "res/drawable-mdpi-v4/";
-    private static final String CARPETA_CLARO = "res/drawable-night-mdpi-v8/";
-    private static final int CUADROS = 12;
     private static final int VELOCIDAD_MINIMA_ANIM = 5;
+    private static final int RAYAS = 7;
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path camino = new Path();
     private final Rect destino = new Rect();
-    private Bitmap fijo;
-    private Bitmap[] cuadros = new Bitmap[CUADROS];
+    private Bitmap coche;
     private boolean oscuro = true;
-    private boolean cargado = false;
     private int velocidadKmh = 0;
-    private int cuadroActual = 0;
+    private float fase = 0f;
     private boolean animando = false;
-    private boolean extrayendo = false;
-
-    private final Runnable siguienteCuadro = new Runnable() {
-        @Override
-        public void run() {
-            if (!animando || velocidadKmh <= VELOCIDAD_MINIMA_ANIM) return;
-            cuadroActual = (cuadroActual + 1) % CUADROS;
-            invalidate();
-            handler.postDelayed(this, retardoMs(velocidadKmh));
-        }
-    };
+    private long ultimoNs = 0;
 
     public CarroAnimadoView(Context context) {
         super(context);
+        cargarCoche();
     }
 
     public CarroAnimadoView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        cargarCoche();
     }
 
-    /** Mismos tramos que el launcher original. */
-    static int retardoMs(int v) {
-        if (v <= 60) return 50 - v / 10;
-        if (v <= 90) return 50 - v / 6;
-        if (v <= 120) return 50 - v / 5;
-        return 25;
+    private void cargarCoche() {
+        try (InputStream in = getContext().getAssets().open("coche/honda_city.png")) {
+            coche = BitmapFactory.decodeStream(in);
+        } catch (Exception e) {
+            android.util.Log.w("CarroAnimado", "No se pudo cargar el coche", e);
+        }
     }
 
     public void setModoOscuro(boolean oscuro) {
-        if (this.oscuro != oscuro || !cargado) {
-            this.oscuro = oscuro;
-            cargarTema();
-        }
+        this.oscuro = oscuro;
+        invalidate();
     }
 
     public void setVelocidad(int kmh) {
-        boolean estabaMoviendo = velocidadKmh > VELOCIDAD_MINIMA_ANIM;
         velocidadKmh = kmh;
-        boolean mueve = kmh > VELOCIDAD_MINIMA_ANIM;
-        if (animando) {
-            if (mueve && !estabaMoviendo) {
-                handler.removeCallbacks(siguienteCuadro);
-                handler.post(siguienteCuadro);
-            } else if (!mueve && estabaMoviendo) {
-                handler.removeCallbacks(siguienteCuadro);
-                invalidate();
-            }
-        }
     }
 
     public void iniciar() {
+        if (animando) return;
         animando = true;
-        if (!cargado) cargarTema();
-        handler.removeCallbacks(siguienteCuadro);
-        if (velocidadKmh > VELOCIDAD_MINIMA_ANIM) handler.post(siguienteCuadro);
-        invalidate();
+        ultimoNs = 0;
+        Choreographer.getInstance().postFrameCallback(this);
     }
 
     public void detener() {
         animando = false;
-        handler.removeCallbacks(siguienteCuadro);
-    }
-
-    private File carpetaLocal(boolean esOscuro) {
-        return new File(getContext().getFilesDir(), "coche/" + (esOscuro ? "oscuro" : "claro"));
-    }
-
-    private void cargarTema() {
-        final boolean esOscuro = oscuro;
-        final File dir = carpetaLocal(esOscuro);
-        if (!new File(dir, "fijo.png").exists()) {
-            extraerDelOriginal();
-            return;
-        }
-        new Thread(() -> {
-            Bitmap nuevoFijo = BitmapFactory.decodeFile(new File(dir, "fijo.png").getAbsolutePath());
-            Bitmap[] nuevos = new Bitmap[CUADROS];
-            for (int i = 0; i < CUADROS; i++) {
-                nuevos[i] = BitmapFactory.decodeFile(new File(dir, (i + 1) + ".png").getAbsolutePath());
-            }
-            handler.post(() -> {
-                if (esOscuro != oscuro) return; // cambio de tema mientras cargaba
-                fijo = nuevoFijo;
-                cuadros = nuevos;
-                cargado = true;
-                invalidate();
-            });
-        }).start();
-    }
-
-    /** Copia las imagenes del APK original (solo lectura) a la carpeta propia. */
-    private void extraerDelOriginal() {
-        if (extrayendo) return;
-        extrayendo = true;
-        final File base = new File(getContext().getFilesDir(), "coche");
-        new Thread(() -> {
-            try (ZipFile zip = new ZipFile(RUTA_APK_ORIGINAL)) {
-                copiar(zip, CARPETA_OSCURO, new File(base, "oscuro"));
-                copiar(zip, CARPETA_CLARO, new File(base, "claro"));
-            } catch (Exception e) {
-                android.util.Log.w("CarroAnimado", "No se pudieron sacar las imagenes del launcher original", e);
-            }
-            handler.post(() -> {
-                extrayendo = false;
-                if (new File(carpetaLocal(oscuro), "fijo.png").exists()) cargarTema();
-            });
-        }).start();
-    }
-
-    private void copiar(ZipFile zip, String carpetaZip, File destinoDir) throws Exception {
-        destinoDir.mkdirs();
-        Enumeration<? extends ZipEntry> entradas = zip.entries();
-        while (entradas.hasMoreElements()) {
-            ZipEntry e = entradas.nextElement();
-            String n = e.getName();
-            if (!n.startsWith(carpetaZip)) continue;
-            String archivo = n.substring(carpetaZip.length());
-            String salida;
-            if (archivo.equals("ic_navi_widget_bg.png")) {
-                salida = "fijo.png";
-            } else if (archivo.startsWith("style1_line_") && archivo.endsWith(".png")) {
-                salida = archivo.substring("style1_line_".length());
-            } else {
-                continue;
-            }
-            File f = new File(destinoDir, salida + ".tmp");
-            try (InputStream in = zip.getInputStream(e); FileOutputStream out = new FileOutputStream(f)) {
-                byte[] buf = new byte[65536];
-                int r;
-                while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-            }
-            f.renameTo(new File(destinoDir, salida));
-        }
+        Choreographer.getInstance().removeFrameCallback(this);
     }
 
     @Override
-    protected void onDraw(Canvas canvas) {
-        Bitmap b = (animando && velocidadKmh > VELOCIDAD_MINIMA_ANIM) ? cuadros[cuadroActual] : fijo;
-        if (b == null) b = fijo;
-        if (b == null) return;
-        // centerCrop: llenar el bloque sin deformar la escena.
-        float escala = Math.max((float) getWidth() / b.getWidth(), (float) getHeight() / b.getHeight());
-        int w = Math.round(b.getWidth() * escala);
-        int h = Math.round(b.getHeight() * escala);
-        int x = (getWidth() - w) / 2;
-        int y = (getHeight() - h) / 2;
-        destino.set(x, y, x + w, y + h);
-        canvas.drawBitmap(b, null, destino, null);
+    public void doFrame(long ns) {
+        if (!animando) return;
+        if (ultimoNs != 0 && velocidadKmh > VELOCIDAD_MINIMA_ANIM) {
+            float dt = (ns - ultimoNs) / 1e9f;
+            // ciclos de raya por segundo: 0.5 a 20 km/h, ~3 a 140 km/h
+            float ciclos = 0.3f + velocidadKmh * 0.02f;
+            fase = (fase + ciclos * dt) % 1f;
+            invalidate();
+        }
+        ultimoNs = ns;
+        Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        final int w = getWidth(), h = getHeight();
+        if (w == 0 || h == 0) return;
+
+        // Cielo
+        int arriba = oscuro ? 0xFF0B1426 : 0xFFEAF0F8;
+        int horizonte = oscuro ? 0xFF2A3D63 : 0xFFD3DEEC;
+        pintura.setShader(new LinearGradient(0, 0, 0, h * 0.40f, arriba, horizonte, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, pintura);
+        pintura.setShader(null);
+
+        // Carretera en perspectiva
+        final float hy = h * 0.36f;                 // horizonte
+        final float vx = w / 2f;                    // punto de fuga
+        final float anchoBase = w * 1.05f;          // ancho de la carretera abajo
+        camino.reset();
+        camino.moveTo(vx - 6, hy);
+        camino.lineTo(vx + 6, hy);
+        camino.lineTo(vx + anchoBase / 2f, h);
+        camino.lineTo(vx - anchoBase / 2f, h);
+        camino.close();
+        int asfaltoLejos = oscuro ? 0xFF1B2745 : 0xFFC6D3E4;
+        int asfaltoCerca = oscuro ? 0xFF0E1630 : 0xFFAEBED3;
+        pintura.setShader(new LinearGradient(0, hy, 0, h, asfaltoLejos, asfaltoCerca, Shader.TileMode.CLAMP));
+        c.drawPath(camino, pintura);
+        pintura.setShader(null);
+
+        // Rayas de los carriles (izquierda y derecha del coche), corriendo hacia abajo
+        pintura.setColor(oscuro ? 0xFFDCE6F7 : 0xFFFFFFFF);
+        for (int lado = -1; lado <= 1; lado += 2) {
+            for (int k = 0; k < RAYAS; k++) {
+                float t0 = (k + fase) / RAYAS;
+                float t1 = t0 + 0.5f / RAYAS;
+                if (t1 > 1f) t1 = 1f;
+                float y0 = hy + (h - hy) * t0 * t0;
+                float y1 = hy + (h - hy) * t1 * t1;
+                float semi0 = 6 + (anchoBase / 2f - 6) * t0 * t0;
+                float semi1 = 6 + (anchoBase / 2f - 6) * t1 * t1;
+                float x0 = vx + lado * semi0 * 0.62f, x1 = vx + lado * semi1 * 0.62f;
+                float g0 = 1 + 7f * t0 * t0, g1 = 1 + 7f * t1 * t1;
+                camino.reset();
+                camino.moveTo(x0 - g0 / 2, y0);
+                camino.lineTo(x0 + g0 / 2, y0);
+                camino.lineTo(x1 + g1 / 2, y1);
+                camino.lineTo(x1 - g1 / 2, y1);
+                camino.close();
+                pintura.setAlpha((int) (60 + 195 * t0));
+                c.drawPath(camino, pintura);
+            }
+        }
+        pintura.setAlpha(255);
+
+        // El coche, centrado y pegado abajo
+        if (coche != null) {
+            float alto = h * 0.50f;
+            float ancho = alto * coche.getWidth() / coche.getHeight();
+            int x = Math.round((w - ancho) / 2f);
+            int yb = Math.round(h * 0.985f);
+            destino.set(x, Math.round(yb - alto), Math.round(x + ancho), yb);
+            c.drawBitmap(coche, null, destino, pintura);
+        }
     }
 }

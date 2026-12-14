@@ -41,7 +41,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="vertical"
-                    android:gravity="center">
+                    android:gravity="top|center_horizontal"
+                    android:paddingTop="10dp">
 
                     <TextView
                         android:id="@+id/textoVelocidad"
@@ -49,7 +50,7 @@
                         android:layout_height="wrap_content"
                         android:text="0"
                         android:textColor="#E3D4BD"
-                        android:textSize="150sp"
+                        android:textSize="110sp"
                         android:textStyle="bold"
                         android:includeFontPadding="false" />
 
