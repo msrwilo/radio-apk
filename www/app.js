@@ -6,7 +6,7 @@ import { crearPestanas } from './ui-pestanas.js?v=4';
 import { crearBiblioteca } from './biblioteca.js?v=3';
 import { crearLocal } from './local.js?v=2';
 import { crearBibliotecaMaqueta } from './maqueta.js?v=2';
-const APP_VERSION = 'app.js v36';
+const APP_VERSION = 'app.js v38';
 import { crearReproductorUI } from './ui-reproductor.js?v=3';
 const STREAM_URL = 'https://radio.lafortalezaceramica.com/mp3.ogg';
 const THREE_SOURCES = [
@@ -829,7 +829,13 @@ if (req) { const r = req.call(de, { navigationUI: 'hide' }); if (r && r.catch) r
 }
 }
 $('fs').addEventListener('click', toggleFs);
-const onFs = () => { body.classList.toggle('fs', !!fsEl()); setTimeout(applySize, 120); };
+// En la APK (no en la web suelta), oculta/muestra también la barra de
+// Android: la pantalla completa del navegador solo agranda el contenido.
+function sincronizarBarraSistema(activa) {
+const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Pantalla;
+if (P) P.completa({ activa }).catch(() => {});
+}
+const onFs = () => { const act = !!fsEl(); body.classList.toggle('fs', act); sincronizarBarraSistema(act); setTimeout(applySize, 120); };
 document.addEventListener('fullscreenchange', onFs);
 document.addEventListener('webkitfullscreenchange', onFs);
 window.addEventListener('keydown', e => {

@@ -9,10 +9,20 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(MusicaPlugin.class);
         registerPlugin(ActualizadorPlugin.class);
+        registerPlugin(PantallaPlugin.class);
         super.onCreate(savedInstanceState);
         bridge.setWebViewClient(new MusicaWebViewClient(bridge));
         // 24 nov 2026 (Wilo): la app arranca directo y la radio suena sin esperar un toque.
         bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Android vuelve a mostrar la barra del sistema cuando la ventana
+        // recupera el foco (por ejemplo tras una notificación). Si seguíamos
+        // en pantalla completa, se vuelve a ocultar.
+        if (hasFocus) PantallaPlugin.reaplicar(this);
     }
 
     @Override
