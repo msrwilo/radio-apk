@@ -247,12 +247,20 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         intent.setComponent(info.component);
         // Tarea propia: sin esto la app se abre dentro de la tarea del launcher y se cierra rara.
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        cerrarMapa();
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
+        long espera = 0;
+        if (mapaAbierto) { // primero se oculta el mapa
+            mapaAbierto = false;
+            cerrarMapa();
+            espera = 350;
         }
+        uiHandler.postDelayed(() -> {
+            enableFreeform(); // por si una vez se ocultaron las ventanas flotantes
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
+            }
+        }, espera);
     }
 
     // ---- Sesiones de audio (quien suena, play/pausa) ----
@@ -473,7 +481,6 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             cerrarMapa();
             return;
         }
-        cerrarMapa();
         mostrandoVisualizador = !mostrandoVisualizador;
         if (mostrandoVisualizador) {
             if (webVisualizador.getUrl() == null) {
