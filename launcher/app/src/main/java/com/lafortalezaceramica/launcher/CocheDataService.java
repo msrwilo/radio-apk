@@ -8,13 +8,18 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.util.ArrayList;
@@ -61,6 +66,39 @@ public class CocheDataService extends Service {
     private volatile String ultimoEstadoCan = "Conectando con el coche...";
     private volatile String ultimoEstadoObd = "";
 
+    private volatile long ultimoGpsMs = -100000;
+    private boolean gpsActivo = false;
+
+    private final LocationListener gpsListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location l) {
+            // Igual que el original: m/s a km/h, y por debajo de 3 km/h es 0 (ruido del GPS).
+            int kmh = (int) (l.getSpeed() * 3.6f);
+            if (kmh <= 3) kmh = 0;
+            ultimoGpsMs = SystemClock.elapsedRealtime();
+            ultimaVelocidad = kmh;
+            final int v = kmh;
+            uiHandler.post(() -> notificarVelocidad(v));
+        }
+        @Override public void onStatusChanged(String p, int s, android.os.Bundle e) { }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+
+    /** Idempotente: se vuelve a llamar cuando el usuario concede el permiso de ubicacion. */
+    private void iniciarGps() {
+        if (gpsActivo) return;
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) return;
+        try {
+            LocationManager lm = getSystemService(LocationManager.class);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gpsListener, Looper.getMainLooper());
+            gpsActivo = true;
+        } catch (Exception e) {
+            Log.w("CocheData", "GPS no disponible", e);
+        }
+    }
+
     private CanbusFeatureClient canbusClient;
     private TorqueClient torqueClient;
 
@@ -70,6 +108,9 @@ public class CocheDataService extends Service {
             if (data == null || data.length < 10) return;
             if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
             final int velocidad = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
+            // El launcher original saca los km/h del GPS; el CAN queda de respaldo
+            // por si el GPS lleva mas de 5 s sin dar posicion.
+            if (SystemClock.elapsedRealtime() - ultimoGpsMs < 5000) return;
             ultimaVelocidad = velocidad;
             uiHandler.post(() -> notificarVelocidad(velocidad));
         }
@@ -149,10 +190,12 @@ public class CocheDataService extends Service {
         iniciarPrimerPlano();
         conectarConElCoche();
         conectarConTorque();
+        iniciarGps();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        iniciarGps();
         return START_STICKY;
     }
 
@@ -254,6 +297,10 @@ public class CocheDataService extends Service {
     public void onDestroy() {
         super.onDestroy();
         uiHandler.removeCallbacks(sondeoObd2);
+        try {
+            getSystemService(LocationManager.class).removeUpdates(gpsListener);
+        } catch (Exception ignored) {
+        }
         try {
             unbindService(canbusConnection);
         } catch (Exception ignored) {

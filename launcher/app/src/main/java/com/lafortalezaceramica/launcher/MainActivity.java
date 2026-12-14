@@ -213,6 +213,19 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         Intent servicioIntent = new Intent(this, CocheDataService.class);
         startForegroundService(servicioIntent);
         bindService(servicioIntent, conexionServicioCoche, Context.BIND_AUTO_CREATE);
+
+        // La velocidad sale del GPS (como en el launcher original): hace falta el permiso.
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 7);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permisos, int[] resultados) {
+        super.onRequestPermissionsResult(code, permisos, resultados);
+        // Reenvia el arranque para que el servicio active el GPS ya con permiso.
+        startForegroundService(new Intent(this, CocheDataService.class));
     }
 
     private void abrirApp(AppInfo info) {
@@ -234,12 +247,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         audioManager.dispatchMediaKeyEvent(new KeyEvent(ahora, ahora, KeyEvent.ACTION_UP, keyCode, 0));
     }
 
+    /**
+     * Como el original (CustomLauncher.freeformStartActivity): Maps se abre como ventana
+     * freeform justo encima del bloque del coche. Si el equipo no deja (la API es oculta),
+     * se abre a pantalla completa. Si Maps ya esta abierto en freeform, tocar el bloque
+     * lo pasa a pantalla completa, como hace el original con onNavi().
+     */
     private void abrirMapaEnBloque() {
-        // Se probo a acotar Maps al tamano del bloque con ActivityOptions.setLaunchBounds,
-        // pero en cuanto Maps abre una segunda pantalla (una direccion, la navegacion) el
-        // freeform de este coche no respeta el rectangulo y deja una ventana de Maps flotando
-        // mal puesta y pegada en la pantalla. Es mas confiable abrirlo a pantalla completa;
-        // con Home se vuelve al launcher.
         PackageManager pm = getPackageManager();
         Intent intent = pm.getLaunchIntentForPackage(MAPS_PKG);
         if (intent == null) {
@@ -248,9 +262,22 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         try {
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "No se pudo abrir Maps", Toast.LENGTH_SHORT).show();
+            android.app.ActivityOptions opciones = android.app.ActivityOptions.makeBasic();
+            int[] pos = new int[2];
+            bloqueCoche.getLocationOnScreen(pos);
+            opciones.setLaunchBounds(new android.graphics.Rect(
+                    pos[0], pos[1], pos[0] + bloqueCoche.getWidth(), pos[1] + bloqueCoche.getHeight()));
+            // WINDOWING_MODE_FREEFORM = 5; setLaunchWindowingMode es API oculta.
+            android.app.ActivityOptions.class
+                    .getMethod("setLaunchWindowingMode", int.class).invoke(opciones, 5);
+            startActivity(intent, opciones.toBundle());
+        } catch (Throwable t) {
+            Log.w("Launcher", "Freeform no disponible, Maps a pantalla completa", t);
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "No se pudo abrir Maps", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -327,7 +354,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonCambiarVista.setBackgroundColor(botonDock);
         botonTodasApps.setTextColor(panel);
         botonTodasApps.setBackgroundColor(acento);
-        carroAnimado.setColores(acento, textoPrincipal);
+        carroAnimado.setModoOscuro(modoOscuro);
 
         ViewGroup vaultPanel = (ViewGroup) ((ViewGroup) vaultOverlay).getChildAt(0);
         vaultPanel.setBackgroundColor(fondo);
