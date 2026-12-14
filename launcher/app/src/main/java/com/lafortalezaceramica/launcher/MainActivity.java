@@ -14,6 +14,8 @@ import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
 import android.view.View;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.AdapterView;
 import android.widget.GridView;
@@ -96,6 +98,15 @@ public class MainActivity extends Activity {
         webVisualizador.getSettings().setJavaScriptEnabled(true);
         webVisualizador.getSettings().setDomStorageEnabled(true);
         webVisualizador.getSettings().setAllowFileAccess(true);
+        webVisualizador.getSettings().setAllowFileAccessFromFileURLs(true);
+        webVisualizador.getSettings().setAllowUniversalAccessFromFileURLs(true);
+        webVisualizador.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage cm) {
+                Log.d(TAG, "WebView: " + cm.message() + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
+                return true;
+            }
+        });
 
         View botonCambiarVista = findViewById(R.id.botonCambiarVista);
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
