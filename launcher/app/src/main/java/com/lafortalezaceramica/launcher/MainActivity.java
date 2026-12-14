@@ -1,0 +1,136 @@
+package com.lafortalezaceramica.launcher;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.RemoteException;
+import android.util.Log;
+import android.widget.AdapterView;
+import android.widget.GridView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+public class MainActivity extends Activity {
+
+    private static final String TAG = "FortalezaLauncher";
+    private static final String QF_VEHICLE_PKG = "com.qf.vehicle";
+    private static final String QF_VEHICLE_SERVICE = "com.qf.vehicle.service.VehicleService";
+
+    private TextView textoVelocidad;
+    private TextView textoEstadoCan;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+
+    private CanbusFeatureClient canbusClient;
+    private final CanbusCallback canbusCallback = new CanbusCallback() {
+        @Override
+        public void onGetPackedData(byte[] data) {
+            if (data == null || data.length < 10) return;
+            if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
+            final int speed = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
+            uiHandler.post(() -> textoVelocidad.setText(String.valueOf(speed)));
+        }
+    };
+
+    private final ServiceConnection canbusConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            canbusClient = new CanbusFeatureClient(service);
+            try {
+                canbusClient.initCanbusSdkConfig((byte) 0, "QFApp", "832ded976b28e7ee81a688a4f4095331");
+                canbusClient.addCarbodyStateCallBack(canbusCallback);
+                textoEstadoCan.setText("Conectado al coche");
+            } catch (RemoteException e) {
+                Log.e(TAG, "Error al conectar con el CAN bus", e);
+                textoEstadoCan.setText("Sin datos del coche");
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            canbusClient = null;
+            textoEstadoCan.setText("Se perdio la conexion con el coche");
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        textoVelocidad = findViewById(R.id.textoVelocidad);
+        textoEstadoCan = findViewById(R.id.textoEstadoCan);
+
+        GridView gridApps = findViewById(R.id.gridApps);
+        List<AppInfo> apps = cargarAppsInstaladas();
+        AppGridAdapter adapter = new AppGridAdapter(this, apps);
+        gridApps.setAdapter(adapter);
+        gridApps.setOnItemClickListener((AdapterView<?> parent, android.view.View view, int position, long id) -> {
+            AppInfo info = apps.get(position);
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_LAUNCHER);
+            intent.setComponent(info.component);
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        conectarConElCoche();
+    }
+
+    private List<AppInfo> cargarAppsInstaladas() {
+        List<AppInfo> apps = new ArrayList<>();
+        PackageManager pm = getPackageManager();
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolveInfos = pm.queryIntentActivities(intent, 0);
+        String ownPackage = getPackageName();
+        for (ResolveInfo ri : resolveInfos) {
+            String pkg = ri.activityInfo.packageName;
+            if (ownPackage.equals(pkg)) continue;
+            String label = ri.loadLabel(pm).toString();
+            ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
+            apps.add(new AppInfo(label, ri.loadIcon(pm), component));
+        }
+        Collections.sort(apps, Comparator.comparing(a -> a.label.toLowerCase()));
+        return apps;
+    }
+
+    private void conectarConElCoche() {
+        Intent intent = new Intent();
+        intent.setClassName(QF_VEHICLE_PKG, QF_VEHICLE_SERVICE);
+        intent.setAction("com.qf.vehicle.service.ACTION_CAN_SERVICE");
+        try {
+            boolean bound = bindService(intent, canbusConnection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                textoEstadoCan.setText("No se encontro el servicio del coche");
+            }
+        } catch (SecurityException e) {
+            Log.e(TAG, "Sin permiso para conectar con el servicio del coche", e);
+            textoEstadoCan.setText("Sin permiso para leer el coche");
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            unbindService(canbusConnection);
+        } catch (Exception ignored) {
+        }
+    }
+}

@@ -1,0 +1,54 @@
+package com.lafortalezaceramica.launcher;
+
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.IInterface;
+import android.os.Parcel;
+
+/**
+ * Reimplementacion manual (sin .aidl) del binder ICanBusServiceCallback.Stub
+ * de com.qf.vehicle, para recibir los paquetes CarbodyState (velocidad, etc.)
+ * sin depender del SDK privado del fabricante.
+ */
+public abstract class CanbusCallback extends Binder implements IInterface {
+
+    private static final String DESCRIPTOR = "com.qf.vehicle.service.ICanBusServiceCallback";
+
+    public CanbusCallback() {
+        attachInterface(this, DESCRIPTOR);
+    }
+
+    @Override
+    public IBinder asBinder() {
+        return this;
+    }
+
+    public abstract void onGetPackedData(byte[] data);
+
+    @Override
+    protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+        if (code == 1) {
+            data.enforceInterface(DESCRIPTOR);
+            data.createByteArray();
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        if (code == 2) {
+            data.enforceInterface(DESCRIPTOR);
+            byte[] packed = data.createByteArray();
+            onGetPackedData(packed);
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        if (code == 3) {
+            data.enforceInterface(DESCRIPTOR);
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        if (code == IBinder.INTERFACE_TRANSACTION) {
+            if (reply != null) reply.writeString(DESCRIPTOR);
+            return true;
+        }
+        return super.onTransact(code, data, reply, flags);
+    }
+}
