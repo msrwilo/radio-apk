@@ -4,6 +4,7 @@ import android.os.Binder;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Parcel;
+import android.os.RemoteException;
 
 /**
  * Reimplementacion manual (sin .aidl) del binder ICanBusServiceCallback.Stub
@@ -26,7 +27,7 @@ public abstract class CanbusCallback extends Binder implements IInterface {
     public abstract void onGetPackedData(byte[] data);
 
     @Override
-    protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+    protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
         if (code == 1) {
             data.enforceInterface(DESCRIPTOR);
             data.createByteArray();
