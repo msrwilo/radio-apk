@@ -5,7 +5,10 @@ float hash1(float n){return fract(sin(n)*43758.5453);}
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
 return mix(mix(hash2(i),hash2(i+vec2(1.0,0.0)),f.x),mix(hash2(i+vec2(0.0,1.0)),hash2(i+vec2(1.0,1.0)),f.x),f.y);}
-float fbm2(vec2 p){float f=0.0,a=0.5;for(int i=0;i<5;i++){f+=a*vnoise(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return f;}
+#ifndef FBM_OCT
+#define FBM_OCT 5
+#endif
+float fbm2(vec2 p){float f=0.0,a=0.5;for(int i=0;i<FBM_OCT;i++){f+=a*vnoise(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return f;}
 float spec(float x){return texture2D(uAudio,vec2(0.02+clamp(x,0.0,1.0)*0.9,0.25)).r;}
 `;
 function fsShader(THREE, renderer, A, frag, extra = {}) {
@@ -107,8 +110,9 @@ fs.render(t);
 resize: fs.resize, dispose: fs.dispose
 };
 } },
-{ name: 'Tinta líquida', maxDpr: 1, create({ THREE, renderer, A }) {
-const fs = fsShader(THREE, renderer, A, /* glsl */`
+{ name: 'Tinta líquida', maxDpr: 1, create({ THREE, renderer, A, mobile }) {
+const OCT = mobile ? 3 : 5;
+const fs = fsShader(THREE, renderer, A, `#define FBM_OCT ${OCT}\n` + /* glsl */`
 void main(){
 vec2 uv=(gl_FragCoord.xy-0.5*uRes)/min(uRes.x,uRes.y);
 vec2 p=uv*2.2+uSteer*vec2(0.6,0.4);
