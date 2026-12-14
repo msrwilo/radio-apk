@@ -8,7 +8,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Etapa U (3 dic 2026): Actions pasa -PversionCode=<número de compilación>; así la app sabe si hay una más nueva.
-        // Etapa V (14 dic 2026): compilación de prueba para confirmar que la llave de firma fija ya funciona.
+        // Etapa V (14 dic 2026): segunda compilación de prueba, con el signingConfig explícito.
         versionCode((project.findProperty("versionCode") ?: "1") as Integer)
         versionName "1." + (project.findProperty("versionCode") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
