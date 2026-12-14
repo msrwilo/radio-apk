@@ -31,16 +31,27 @@ public class MainActivity extends Activity {
 
     private TextView textoVelocidad;
     private TextView textoEstadoCan;
+    private TextView textoRpm;
+    private TextView textoGasolina;
+    private TextView textoKilometraje;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     private CanbusFeatureClient canbusClient;
     private final CanbusCallback canbusCallback = new CanbusCallback() {
         @Override
         public void onGetPackedData(byte[] data) {
-            if (data == null || data.length < 10) return;
+            if (data == null || data.length < 19) return;
             if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
-            final int speed = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
-            uiHandler.post(() -> textoVelocidad.setText(String.valueOf(speed)));
+            final int velocidad = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
+            final int rpm = ((data[10] & 0xFF) << 8) | (data[11] & 0xFF);
+            final float gasolina = (((data[12] & 0xFF) << 8) | (data[13] & 0xFF)) / 10.0f;
+            final float kilometraje = ((((data[16] & 0xFF) << 16) | ((data[17] & 0xFF) << 8) | (data[18] & 0xFF))) / 10.0f;
+            uiHandler.post(() -> {
+                textoVelocidad.setText(String.valueOf(velocidad));
+                textoRpm.setText(String.valueOf(rpm));
+                textoGasolina.setText(String.format("%.1f", gasolina));
+                textoKilometraje.setText(String.format("%.0f km", kilometraje));
+            });
         }
     };
 
@@ -72,6 +83,9 @@ public class MainActivity extends Activity {
 
         textoVelocidad = findViewById(R.id.textoVelocidad);
         textoEstadoCan = findViewById(R.id.textoEstadoCan);
+        textoRpm = findViewById(R.id.textoRpm);
+        textoGasolina = findViewById(R.id.textoGasolina);
+        textoKilometraje = findViewById(R.id.textoKilometraje);
 
         GridView gridApps = findViewById(R.id.gridApps);
         List<AppInfo> apps = cargarAppsInstaladas();
