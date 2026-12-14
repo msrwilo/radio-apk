@@ -1,3 +1,8 @@
 node_modules/
 compilar.log
 *.apk
+.gradle/
+build/
+local.properties
+full_mictest_log.txt
+m2.txt
