@@ -1,14 +1,12 @@
 package com.lafortalezaceramica.launcher;
 
 import android.app.Activity;
-import android.app.ActivityOptions;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Rect;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -79,6 +77,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private TextView botonVizAnterior;
     private TextView botonVizSiguiente;
     private LinearLayout dockFavoritos;
+    private CarroAnimadoView carroAnimado;
     private WebView webVisualizador;
     private boolean mostrandoVisualizador = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -113,7 +112,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     @Override
     public void onVelocidad(int kmh) {
-        uiHandler.post(() -> textoVelocidad.setText(String.valueOf(kmh)));
+        uiHandler.post(() -> {
+            textoVelocidad.setText(String.valueOf(kmh));
+            carroAnimado.setVelocidad(kmh);
+        });
     }
 
     @Override
@@ -162,6 +164,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonVizAnterior = findViewById(R.id.botonVizAnterior);
         botonVizSiguiente = findViewById(R.id.botonVizSiguiente);
         dockFavoritos = findViewById(R.id.dockFavoritos);
+        carroAnimado = findViewById(R.id.carroAnimado);
         webVisualizador = findViewById(R.id.webVisualizador);
         webVisualizador.getSettings().setJavaScriptEnabled(true);
         webVisualizador.getSettings().setDomStorageEnabled(true);
@@ -232,6 +235,11 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void abrirMapaEnBloque() {
+        // Se probo a acotar Maps al tamano del bloque con ActivityOptions.setLaunchBounds,
+        // pero en cuanto Maps abre una segunda pantalla (una direccion, la navegacion) el
+        // freeform de este coche no respeta el rectangulo y deja una ventana de Maps flotando
+        // mal puesta y pegada en la pantalla. Es mas confiable abrirlo a pantalla completa;
+        // con Home se vuelve al launcher.
         PackageManager pm = getPackageManager();
         Intent intent = pm.getLaunchIntentForPackage(MAPS_PKG);
         if (intent == null) {
@@ -240,18 +248,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         try {
-            Rect limites = new Rect();
-            bloqueCoche.getGlobalVisibleRect(limites);
-            ActivityOptions opciones = ActivityOptions.makeBasic();
-            opciones.setLaunchBounds(limites);
-            startActivity(intent, opciones.toBundle());
+            startActivity(intent);
         } catch (Exception e) {
-            Log.e(TAG, "No se pudo abrir Maps en modo ventana, se abre normal", e);
-            try {
-                startActivity(intent);
-            } catch (Exception e2) {
-                Toast.makeText(this, "No se pudo abrir Maps", Toast.LENGTH_SHORT).show();
-            }
+            Toast.makeText(this, "No se pudo abrir Maps", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -284,10 +283,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             webVisualizador.onResume();
             webVisualizador.setVisibility(View.VISIBLE);
             controlesVisualizador.setVisibility(View.VISIBLE);
+            carroAnimado.detener();
         } else {
             webVisualizador.onPause();
             webVisualizador.setVisibility(View.GONE);
             controlesVisualizador.setVisibility(View.GONE);
+            carroAnimado.iniciar();
         }
     }
 
@@ -326,6 +327,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonCambiarVista.setBackgroundColor(botonDock);
         botonTodasApps.setTextColor(panel);
         botonTodasApps.setBackgroundColor(acento);
+        carroAnimado.setColores(acento, textoPrincipal);
 
         ViewGroup vaultPanel = (ViewGroup) ((ViewGroup) vaultOverlay).getChildAt(0);
         vaultPanel.setBackgroundColor(fondo);
@@ -357,6 +359,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         aplicarTema();
         if (mostrandoVisualizador) {
             webVisualizador.onResume();
+        } else {
+            carroAnimado.iniciar();
         }
     }
 
@@ -366,6 +370,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (mostrandoVisualizador) {
             webVisualizador.onPause();
         }
+        carroAnimado.detener();
     }
 
     @Override

@@ -31,6 +31,11 @@
                     android:layout_height="match_parent"
                     android:visibility="gone" />
 
+                <com.lafortalezaceramica.launcher.CarroAnimadoView
+                    android:id="@+id/carroAnimado"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
                 <LinearLayout
                     android:id="@+id/panelVelocidad"
                     android:layout_width="match_parent"
@@ -70,7 +75,7 @@
                         android:id="@+id/textoMapaAyuda"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Toca para abrir Maps aqui"
+                        android:text="Toca para abrir Maps"
                         android:textColor="#4A4038"
                         android:textSize="11sp"
                         android:layout_marginTop="6dp" />
