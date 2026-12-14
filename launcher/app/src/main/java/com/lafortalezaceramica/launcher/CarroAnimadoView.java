@@ -42,7 +42,12 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
 
     public void setColores(int acento, int carroceria) {
         this.colorAcento = acento;
-        this.colorCarroceria = carroceria;
+        // un poco mas apagado que el texto, para que el numero de velocidad nunca
+        // se confunda con la carroceria si quedan cerca
+        this.colorCarroceria = Color.rgb(
+                (int) (Color.red(carroceria) * 0.78f),
+                (int) (Color.green(carroceria) * 0.78f),
+                (int) (Color.blue(carroceria) * 0.78f));
         invalidate();
     }
 
@@ -108,9 +113,9 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
     }
 
     private void dibujarCoche(Canvas canvas, int w, int h, float centroX) {
-        float anchoCoche = w * 0.30f;
+        float anchoCoche = w * 0.17f;
         float altoCoche = anchoCoche * 0.62f;
-        float baseY = h * 0.90f;
+        float baseY = h * 0.985f;
         float topY = baseY - altoCoche;
 
         // sombra
