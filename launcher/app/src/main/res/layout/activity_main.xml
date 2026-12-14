@@ -103,6 +103,28 @@
                         android:orientation="vertical"
                         android:gravity="center">
                         <TextView
+                            android:id="@+id/textoTemperatura"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="--"
+                            android:textColor="#E3D4BD"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MOTOR °C"
+                            android:textColor="#665A4E"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center">
+                        <TextView
                             android:id="@+id/textoGasolina"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -118,6 +140,16 @@
                             android:textSize="10sp" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/textoObd"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="#665A4E"
+                    android:textSize="10sp"
+                    android:gravity="center"
+                    android:layout_marginTop="6dp" />
 
                 <TextView
                     android:id="@+id/textoKilometraje"

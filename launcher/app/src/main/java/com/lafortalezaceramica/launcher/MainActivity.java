@@ -32,12 +32,17 @@ public class MainActivity extends Activity {
     private static final String TAG = "FortalezaLauncher";
     private static final String QF_VEHICLE_PKG = "com.qf.vehicle";
     private static final String QF_VEHICLE_SERVICE = "com.qf.vehicle.service.VehicleService";
+    private static final String TORQUE_PKG = "org.prowl.torque";
+    private static final String TORQUE_SERVICE = "org.prowl.torque.remote.TorqueService";
+    private static final long TORQUE_POLL_MS = 2000;
 
     private TextView textoVelocidad;
     private TextView textoEstadoCan;
     private TextView textoRpm;
     private TextView textoGasolina;
     private TextView textoKilometraje;
+    private TextView textoTemperatura;
+    private TextView textoObd;
     private View panelDatos;
     private WebView webVisualizador;
     private boolean mostrandoVisualizador = false;
@@ -83,6 +88,63 @@ public class MainActivity extends Activity {
         }
     };
 
+    private TorqueClient torqueClient;
+    private final Runnable sondeoObd2 = new Runnable() {
+        @Override
+        public void run() {
+            if (torqueClient != null) {
+                try {
+                    boolean conectado = torqueClient.isConnectedToECU();
+                    if (conectado) {
+                        double[] valores = torqueClient.getPIDValuesAsDouble(
+                                new String[]{"0x0105", "0x0104", "0x0111"});
+                        if (valores != null && valores.length >= 3) {
+                            final double temp = valores[0];
+                            final double carga = valores[1];
+                            final double acelerador = valores[2];
+                            uiHandler.post(() -> {
+                                textoTemperatura.setText(String.format("%.0f", temp));
+                                textoObd.setText(String.format("Motor %.0f%% · Acel %.0f%%", carga, acelerador));
+                            });
+                        }
+                    } else {
+                        uiHandler.post(() -> textoObd.setText("OBD2 sin conexion al motor"));
+                    }
+                } catch (RemoteException e) {
+                    Log.e(TAG, "Error leyendo Torque/OBD2", e);
+                }
+            }
+            uiHandler.postDelayed(this, TORQUE_POLL_MS);
+        }
+    };
+
+    private final ServiceConnection torqueConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            torqueClient = new TorqueClient(service);
+            uiHandler.post(sondeoObd2);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            torqueClient = null;
+        }
+    };
+
+    private void conectarConTorque() {
+        Intent intent = new Intent();
+        intent.setClassName(TORQUE_PKG, TORQUE_SERVICE);
+        try {
+            boolean bound = bindService(intent, torqueConnection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                textoObd.setText("No se encontro Torque");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "No se pudo conectar con Torque", e);
+            textoObd.setText("Sin acceso a Torque");
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -93,6 +155,8 @@ public class MainActivity extends Activity {
         textoRpm = findViewById(R.id.textoRpm);
         textoGasolina = findViewById(R.id.textoGasolina);
         textoKilometraje = findViewById(R.id.textoKilometraje);
+        textoTemperatura = findViewById(R.id.textoTemperatura);
+        textoObd = findViewById(R.id.textoObd);
         panelDatos = findViewById(R.id.panelDatos);
         webVisualizador = findViewById(R.id.webVisualizador);
         webVisualizador.getSettings().setJavaScriptEnabled(true);
@@ -128,6 +192,7 @@ public class MainActivity extends Activity {
         });
 
         conectarConElCoche();
+        conectarConTorque();
     }
 
     private void alternarVisualizador() {
@@ -182,8 +247,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        uiHandler.removeCallbacks(sondeoObd2);
         try {
             unbindService(canbusConnection);
+        } catch (Exception ignored) {
+        }
+        try {
+            unbindService(torqueConnection);
         } catch (Exception ignored) {
         }
         webVisualizador.destroy();

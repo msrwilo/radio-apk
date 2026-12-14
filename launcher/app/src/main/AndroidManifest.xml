@@ -6,6 +6,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="com.qf.vehicle" />
+        <package android:name="org.prowl.torque" />
     </queries>
 
     <application
