@@ -8,6 +8,7 @@
         </intent>
         <package android:name="com.qf.vehicle" />
         <package android:name="org.prowl.torque" />
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <application

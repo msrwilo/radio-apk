@@ -1,20 +1,24 @@
 package com.lafortalezaceramica.launcher;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.drawable.Drawable;
+import android.graphics.Rect;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -40,8 +44,9 @@ public class MainActivity extends Activity {
     private static final String QF_VEHICLE_SERVICE = "com.qf.vehicle.service.VehicleService";
     private static final String TORQUE_PKG = "org.prowl.torque";
     private static final String TORQUE_SERVICE = "org.prowl.torque.remote.TorqueService";
+    private static final String MAPS_PKG = "com.google.android.apps.maps";
     private static final long TORQUE_POLL_MS = 2000;
-    private static final long RELOJ_POLL_MS = 30_000;
+    private static final long RELOJ_POLL_MS = 15_000;
     private static final int FAVORITOS_EN_DOCK = 6;
 
     // paleta oscura (por defecto) y clara
@@ -54,17 +59,25 @@ public class MainActivity extends Activity {
     private View raiz;
     private View dock;
     private View vaultOverlay;
+    private View bloqueCoche;
+    private View panelVelocidad;
+    private View tarjetaFechaHora;
+    private View tarjetaAudioTemp;
     private TextView textoVelocidad;
     private TextView textoEstadoCan;
     private TextView textoTemperatura;
     private TextView textoObd;
-    private TextView textoFechaHora;
+    private TextView textoHora;
+    private TextView textoAmPm;
+    private TextView textoFecha;
     private TextView botonTema;
     private TextView botonCambiarVista;
     private TextView botonTodasApps;
     private TextView botonCerrarVault;
+    private TextView botonAudioPrev;
+    private TextView botonAudioPlay;
+    private TextView botonAudioNext;
     private LinearLayout dockFavoritos;
-    private View panelDatos;
     private WebView webVisualizador;
     private boolean mostrandoVisualizador = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -72,7 +85,10 @@ public class MainActivity extends Activity {
     private final Runnable actualizarReloj = new Runnable() {
         @Override
         public void run() {
-            textoFechaHora.setText(DateFormat.format("EEEE d 'de' MMMM, HH:mm", new Date()));
+            Date ahora = new Date();
+            textoHora.setText(DateFormat.format("h:mm", ahora));
+            textoAmPm.setText(DateFormat.format("a", ahora).toString().toUpperCase());
+            textoFecha.setText(DateFormat.format("yyyy-MM-dd", ahora) + "    " + DateFormat.format("EEE", ahora));
             uiHandler.postDelayed(this, RELOJ_POLL_MS);
         }
     };
@@ -174,17 +190,25 @@ public class MainActivity extends Activity {
         raiz = findViewById(R.id.raiz);
         dock = findViewById(R.id.dock);
         vaultOverlay = findViewById(R.id.vaultOverlay);
+        bloqueCoche = findViewById(R.id.bloqueCoche);
+        panelVelocidad = findViewById(R.id.panelVelocidad);
+        tarjetaFechaHora = findViewById(R.id.tarjetaFechaHora);
+        tarjetaAudioTemp = findViewById(R.id.tarjetaAudioTemp);
         textoVelocidad = findViewById(R.id.textoVelocidad);
         textoEstadoCan = findViewById(R.id.textoEstadoCan);
         textoTemperatura = findViewById(R.id.textoTemperatura);
         textoObd = findViewById(R.id.textoObd);
-        textoFechaHora = findViewById(R.id.textoFechaHora);
+        textoHora = findViewById(R.id.textoHora);
+        textoAmPm = findViewById(R.id.textoAmPm);
+        textoFecha = findViewById(R.id.textoFecha);
         botonTema = findViewById(R.id.botonTema);
         botonCambiarVista = findViewById(R.id.botonCambiarVista);
         botonTodasApps = findViewById(R.id.botonTodasApps);
         botonCerrarVault = findViewById(R.id.botonCerrarVault);
+        botonAudioPrev = findViewById(R.id.botonAudioPrev);
+        botonAudioPlay = findViewById(R.id.botonAudioPlay);
+        botonAudioNext = findViewById(R.id.botonAudioNext);
         dockFavoritos = findViewById(R.id.dockFavoritos);
-        panelDatos = findViewById(R.id.panelDatos);
         webVisualizador = findViewById(R.id.webVisualizador);
         webVisualizador.getSettings().setJavaScriptEnabled(true);
         webVisualizador.getSettings().setDomStorageEnabled(true);
@@ -204,6 +228,10 @@ public class MainActivity extends Activity {
         botonTodasApps.setOnClickListener(v -> abrirVault());
         botonCerrarVault.setOnClickListener(v -> cerrarVault());
         vaultOverlay.setOnClickListener(v -> cerrarVault());
+        panelVelocidad.setOnClickListener(v -> abrirMapaEnBloque());
+        botonAudioPrev.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
+        botonAudioPlay.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        botonAudioNext.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_NEXT));
 
         List<AppInfo> apps = cargarAppsInstaladas();
         construirDock(apps);
@@ -229,6 +257,38 @@ public class MainActivity extends Activity {
             startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void enviarTeclaMedia(int keyCode) {
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) return;
+        long ahora = SystemClock.uptimeMillis();
+        audioManager.dispatchMediaKeyEvent(new KeyEvent(ahora, ahora, KeyEvent.ACTION_DOWN, keyCode, 0));
+        audioManager.dispatchMediaKeyEvent(new KeyEvent(ahora, ahora, KeyEvent.ACTION_UP, keyCode, 0));
+    }
+
+    private void abrirMapaEnBloque() {
+        PackageManager pm = getPackageManager();
+        Intent intent = pm.getLaunchIntentForPackage(MAPS_PKG);
+        if (intent == null) {
+            Toast.makeText(this, "Google Maps no esta instalado", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        try {
+            Rect limites = new Rect();
+            bloqueCoche.getGlobalVisibleRect(limites);
+            ActivityOptions opciones = ActivityOptions.makeBasic();
+            opciones.setLaunchBounds(limites);
+            startActivity(intent, opciones.toBundle());
+        } catch (Exception e) {
+            Log.e(TAG, "No se pudo abrir Maps en modo ventana, se abre normal", e);
+            try {
+                startActivity(intent);
+            } catch (Exception e2) {
+                Toast.makeText(this, "No se pudo abrir Maps", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -277,15 +337,22 @@ public class MainActivity extends Activity {
 
         raiz.setBackgroundColor(fondo);
         dock.setBackgroundColor(panel);
+        bloqueCoche.setBackgroundColor(panel);
+        tarjetaFechaHora.setBackgroundColor(panel);
+        tarjetaAudioTemp.setBackgroundColor(panel);
 
         textoVelocidad.setTextColor(textoPrincipal);
         textoTemperatura.setTextColor(textoPrincipal);
-        textoFechaHora.setTextColor(acento);
+        textoHora.setTextColor(textoPrincipal);
+        textoAmPm.setTextColor(acento);
+        textoFecha.setTextColor(acento);
         textoEstadoCan.setTextColor(textoSecundario);
         textoObd.setTextColor(textoSecundario);
 
-        View tarjetaTemp = (View) textoTemperatura.getParent();
-        tarjetaTemp.setBackgroundColor(panel);
+        botonAudioPrev.setTextColor(textoPrincipal);
+        botonAudioNext.setTextColor(textoPrincipal);
+        botonAudioPlay.setTextColor(fondo);
+        botonAudioPlay.setBackgroundColor(acento);
 
         botonTema.setTextColor(acento);
         botonTema.setBackgroundColor(botonDock);
