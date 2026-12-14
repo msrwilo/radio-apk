@@ -1,0 +1,266 @@
+package com.lafortalezaceramica.launcher;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.ServiceInfo;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.RemoteException;
+import android.util.Log;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Mantiene la conexion con el CAN bus del coche (com.qf.vehicle) y con
+ * Torque/OBD2 en un servicio en primer plano, independiente del ciclo de
+ * vida de la Activity del launcher. Mientras se conduce, la Activity puede
+ * quedar en segundo plano largo rato (navegando con Maps, usando otra app
+ * del dock) y el sistema puede recortarle los Handler/bindService; un
+ * servicio en primer plano aguanta mucho mas sin que el OEM lo mate.
+ */
+public class CocheDataService extends Service {
+
+    private static final String TAG = "FortalezaLauncher";
+    private static final String QF_VEHICLE_PKG = "com.qf.vehicle";
+    private static final String QF_VEHICLE_SERVICE = "com.qf.vehicle.service.VehicleService";
+    private static final String TORQUE_PKG = "org.prowl.torque";
+    private static final String TORQUE_SERVICE = "org.prowl.torque.remote.TorqueService";
+    private static final long TORQUE_POLL_MS = 2000;
+    private static final String CANAL_ID = "coche_datos";
+    private static final int NOTIF_ID = 1;
+
+    public interface Listener {
+        void onVelocidad(int kmh);
+        void onTemperatura(float gradosC);
+        void onEstadoCan(String texto);
+        void onEstadoObd(String texto);
+    }
+
+    public class LocalBinder extends Binder {
+        CocheDataService getService() {
+            return CocheDataService.this;
+        }
+    }
+
+    private final IBinder binder = new LocalBinder();
+    private final List<Listener> listeners = new ArrayList<>();
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+
+    private volatile int ultimaVelocidad = 0;
+    private volatile float ultimaTemperatura = Float.NaN;
+    private volatile String ultimoEstadoCan = "Conectando con el coche...";
+    private volatile String ultimoEstadoObd = "";
+
+    private CanbusFeatureClient canbusClient;
+    private TorqueClient torqueClient;
+
+    private final CanbusCallback canbusCallback = new CanbusCallback() {
+        @Override
+        public void onGetPackedData(byte[] data) {
+            if (data == null || data.length < 10) return;
+            if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
+            final int velocidad = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
+            ultimaVelocidad = velocidad;
+            uiHandler.post(() -> notificarVelocidad(velocidad));
+        }
+    };
+
+    private final ServiceConnection canbusConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            canbusClient = new CanbusFeatureClient(service);
+            try {
+                canbusClient.initCanbusSdkConfig((byte) 0, "QFApp", "832ded976b28e7ee81a688a4f4095331");
+                canbusClient.addCarbodyStateCallBack(canbusCallback);
+                ultimoEstadoCan = "Conectado al coche";
+                uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
+            } catch (RemoteException e) {
+                Log.e(TAG, "Error al conectar con el CAN bus", e);
+                ultimoEstadoCan = "Sin datos del coche";
+                uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            canbusClient = null;
+            ultimoEstadoCan = "Se perdio la conexion con el coche";
+            uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
+            uiHandler.postDelayed(CocheDataService.this::conectarConElCoche, 3000);
+        }
+    };
+
+    private final Runnable sondeoObd2 = new Runnable() {
+        @Override
+        public void run() {
+            if (torqueClient != null) {
+                try {
+                    boolean conectado = torqueClient.isConnectedToECU();
+                    if (conectado) {
+                        double[] valores = torqueClient.getPIDValuesAsDouble(new String[]{"0x0105"});
+                        if (valores != null && valores.length >= 1) {
+                            final float temp = (float) valores[0];
+                            ultimaTemperatura = temp;
+                            ultimoEstadoObd = "OBD2 conectado";
+                            uiHandler.post(() -> {
+                                notificarTemperatura(temp);
+                                notificarEstadoObd(ultimoEstadoObd);
+                            });
+                        }
+                    } else {
+                        ultimoEstadoObd = "OBD2 sin conexion al motor";
+                        uiHandler.post(() -> notificarEstadoObd(ultimoEstadoObd));
+                    }
+                } catch (RemoteException e) {
+                    Log.e(TAG, "Error leyendo Torque/OBD2", e);
+                }
+            }
+            uiHandler.postDelayed(this, TORQUE_POLL_MS);
+        }
+    };
+
+    private final ServiceConnection torqueConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            torqueClient = new TorqueClient(service);
+            uiHandler.post(sondeoObd2);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            torqueClient = null;
+            uiHandler.postDelayed(CocheDataService.this::conectarConTorque, 3000);
+        }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        iniciarPrimerPlano();
+        conectarConElCoche();
+        conectarConTorque();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    private void iniciarPrimerPlano() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
+            NotificationChannel canal = new NotificationChannel(CANAL_ID, "Datos del coche",
+                    NotificationManager.IMPORTANCE_MIN);
+            canal.setShowBadge(false);
+            nm.createNotificationChannel(canal);
+        }
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, CANAL_ID)
+                : new Notification.Builder(this);
+        Notification notificacion = builder
+                .setContentTitle("La Fortaleza")
+                .setContentText("Leyendo velocidad y temperatura del coche")
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setOngoing(true)
+                .build();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, notificacion, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIF_ID, notificacion);
+        }
+    }
+
+    private void conectarConElCoche() {
+        if (canbusClient != null) return;
+        Intent intent = new Intent();
+        intent.setClassName(QF_VEHICLE_PKG, QF_VEHICLE_SERVICE);
+        intent.setAction("com.qf.vehicle.service.ACTION_CAN_SERVICE");
+        try {
+            boolean bound = bindService(intent, canbusConnection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                ultimoEstadoCan = "No se encontro el servicio del coche";
+                uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
+                uiHandler.postDelayed(this::conectarConElCoche, 3000);
+            }
+        } catch (SecurityException e) {
+            Log.e(TAG, "Sin permiso para conectar con el servicio del coche", e);
+            ultimoEstadoCan = "Sin permiso para leer el coche";
+            uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
+        }
+    }
+
+    private void conectarConTorque() {
+        if (torqueClient != null) return;
+        Intent intent = new Intent();
+        intent.setClassName(TORQUE_PKG, TORQUE_SERVICE);
+        try {
+            boolean bound = bindService(intent, torqueConnection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                ultimoEstadoObd = "No se encontro Torque";
+                uiHandler.post(() -> notificarEstadoObd(ultimoEstadoObd));
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "No se pudo conectar con Torque", e);
+            ultimoEstadoObd = "Sin acceso a Torque";
+            uiHandler.post(() -> notificarEstadoObd(ultimoEstadoObd));
+        }
+    }
+
+    public void addListener(Listener l) {
+        listeners.add(l);
+        // le mandamos de inmediato lo ultimo que sabemos, sin esperar al proximo dato
+        l.onEstadoCan(ultimoEstadoCan);
+        if (!ultimoEstadoObd.isEmpty()) l.onEstadoObd(ultimoEstadoObd);
+        l.onVelocidad(ultimaVelocidad);
+        if (!Float.isNaN(ultimaTemperatura)) l.onTemperatura(ultimaTemperatura);
+    }
+
+    public void removeListener(Listener l) {
+        listeners.remove(l);
+    }
+
+    private void notificarVelocidad(int kmh) {
+        for (Listener l : listeners) l.onVelocidad(kmh);
+    }
+
+    private void notificarTemperatura(float c) {
+        for (Listener l : listeners) l.onTemperatura(c);
+    }
+
+    private void notificarEstadoCan(String texto) {
+        for (Listener l : listeners) l.onEstadoCan(texto);
+    }
+
+    private void notificarEstadoObd(String texto) {
+        for (Listener l : listeners) l.onEstadoObd(texto);
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        uiHandler.removeCallbacks(sondeoObd2);
+        try {
+            unbindService(canbusConnection);
+        } catch (Exception ignored) {
+        }
+        try {
+            unbindService(torqueConnection);
+        } catch (Exception ignored) {
+        }
+    }
+}

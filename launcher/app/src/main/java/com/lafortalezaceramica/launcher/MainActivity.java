@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.RemoteException;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.util.Log;
@@ -36,18 +35,16 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements CocheDataService.Listener {
 
     private static final String TAG = "FortalezaLauncher";
-    private static final String QF_VEHICLE_PKG = "com.qf.vehicle";
-    private static final String QF_VEHICLE_SERVICE = "com.qf.vehicle.service.VehicleService";
-    private static final String TORQUE_PKG = "org.prowl.torque";
-    private static final String TORQUE_SERVICE = "org.prowl.torque.remote.TorqueService";
     private static final String MAPS_PKG = "com.google.android.apps.maps";
-    private static final long TORQUE_POLL_MS = 2000;
     private static final long RELOJ_POLL_MS = 15_000;
     private static final int FAVORITOS_EN_DOCK = 6;
+    private static final Pattern PATRON_NOMBRE_VIZ = Pattern.compile("Visualizador: (.+?) \\(");
 
     // paleta oscura (por defecto) y clara
     private static final int[] PALETA_OSCURA = {0xFF0D0B0A, 0xFF1A1613, 0xFFE3D4BD, 0xFFA48161, 0xFF665A4E, 0xFF2A241F};
@@ -63,6 +60,7 @@ public class MainActivity extends Activity {
     private View panelVelocidad;
     private View tarjetaFechaHora;
     private View tarjetaAudioTemp;
+    private View controlesVisualizador;
     private TextView textoVelocidad;
     private TextView textoEstadoCan;
     private TextView textoTemperatura;
@@ -70,6 +68,7 @@ public class MainActivity extends Activity {
     private TextView textoHora;
     private TextView textoAmPm;
     private TextView textoFecha;
+    private TextView textoNombreViz;
     private TextView botonTema;
     private TextView botonCambiarVista;
     private TextView botonTodasApps;
@@ -77,10 +76,29 @@ public class MainActivity extends Activity {
     private TextView botonAudioPrev;
     private TextView botonAudioPlay;
     private TextView botonAudioNext;
+    private TextView botonVizAnterior;
+    private TextView botonVizSiguiente;
     private LinearLayout dockFavoritos;
     private WebView webVisualizador;
     private boolean mostrandoVisualizador = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+
+    private CocheDataService servicioCoche;
+    private boolean servicioConectado = false;
+    private final ServiceConnection conexionServicioCoche = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            servicioCoche = ((CocheDataService.LocalBinder) binder).getService();
+            servicioConectado = true;
+            servicioCoche.addListener(MainActivity.this);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            servicioCoche = null;
+            servicioConectado = false;
+        }
+    };
 
     private final Runnable actualizarReloj = new Runnable() {
         @Override
@@ -93,93 +111,24 @@ public class MainActivity extends Activity {
         }
     };
 
-    private CanbusFeatureClient canbusClient;
-    private final CanbusCallback canbusCallback = new CanbusCallback() {
-        @Override
-        public void onGetPackedData(byte[] data) {
-            if (data == null || data.length < 10) return;
-            if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
-            final int velocidad = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
-            uiHandler.post(() -> textoVelocidad.setText(String.valueOf(velocidad)));
-        }
-    };
+    @Override
+    public void onVelocidad(int kmh) {
+        uiHandler.post(() -> textoVelocidad.setText(String.valueOf(kmh)));
+    }
 
-    private final ServiceConnection canbusConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder service) {
-            canbusClient = new CanbusFeatureClient(service);
-            try {
-                canbusClient.initCanbusSdkConfig((byte) 0, "QFApp", "832ded976b28e7ee81a688a4f4095331");
-                canbusClient.addCarbodyStateCallBack(canbusCallback);
-                textoEstadoCan.setText("Conectado al coche");
-            } catch (RemoteException e) {
-                Log.e(TAG, "Error al conectar con el CAN bus", e);
-                textoEstadoCan.setText("Sin datos del coche");
-            }
-        }
+    @Override
+    public void onTemperatura(float gradosC) {
+        uiHandler.post(() -> textoTemperatura.setText(String.format("%.0f", gradosC)));
+    }
 
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            canbusClient = null;
-            textoEstadoCan.setText("Se perdio la conexion con el coche");
-            // el coche sigue andando: reintentamos la conexion sola
-            uiHandler.postDelayed(MainActivity.this::conectarConElCoche, 3000);
-        }
-    };
+    @Override
+    public void onEstadoCan(String texto) {
+        uiHandler.post(() -> textoEstadoCan.setText(texto));
+    }
 
-    private TorqueClient torqueClient;
-    private final Runnable sondeoObd2 = new Runnable() {
-        @Override
-        public void run() {
-            if (torqueClient != null) {
-                try {
-                    boolean conectado = torqueClient.isConnectedToECU();
-                    if (conectado) {
-                        double[] valores = torqueClient.getPIDValuesAsDouble(new String[]{"0x0105"});
-                        if (valores != null && valores.length >= 1) {
-                            final double temp = valores[0];
-                            uiHandler.post(() -> {
-                                textoTemperatura.setText(String.format("%.0f", temp));
-                                textoObd.setText("OBD2 conectado");
-                            });
-                        }
-                    } else {
-                        uiHandler.post(() -> textoObd.setText("OBD2 sin conexion al motor"));
-                    }
-                } catch (RemoteException e) {
-                    Log.e(TAG, "Error leyendo Torque/OBD2", e);
-                }
-            }
-            uiHandler.postDelayed(this, TORQUE_POLL_MS);
-        }
-    };
-
-    private final ServiceConnection torqueConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder service) {
-            torqueClient = new TorqueClient(service);
-            uiHandler.post(sondeoObd2);
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            torqueClient = null;
-            uiHandler.postDelayed(MainActivity.this::conectarConTorque, 3000);
-        }
-    };
-
-    private void conectarConTorque() {
-        Intent intent = new Intent();
-        intent.setClassName(TORQUE_PKG, TORQUE_SERVICE);
-        try {
-            boolean bound = bindService(intent, torqueConnection, Context.BIND_AUTO_CREATE);
-            if (!bound) {
-                textoObd.setText("No se encontro Torque");
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "No se pudo conectar con Torque", e);
-            textoObd.setText("Sin acceso a Torque");
-        }
+    @Override
+    public void onEstadoObd(String texto) {
+        uiHandler.post(() -> textoObd.setText(texto));
     }
 
     @Override
@@ -194,6 +143,7 @@ public class MainActivity extends Activity {
         panelVelocidad = findViewById(R.id.panelVelocidad);
         tarjetaFechaHora = findViewById(R.id.tarjetaFechaHora);
         tarjetaAudioTemp = findViewById(R.id.tarjetaAudioTemp);
+        controlesVisualizador = findViewById(R.id.controlesVisualizador);
         textoVelocidad = findViewById(R.id.textoVelocidad);
         textoEstadoCan = findViewById(R.id.textoEstadoCan);
         textoTemperatura = findViewById(R.id.textoTemperatura);
@@ -201,6 +151,7 @@ public class MainActivity extends Activity {
         textoHora = findViewById(R.id.textoHora);
         textoAmPm = findViewById(R.id.textoAmPm);
         textoFecha = findViewById(R.id.textoFecha);
+        textoNombreViz = findViewById(R.id.textoNombreViz);
         botonTema = findViewById(R.id.botonTema);
         botonCambiarVista = findViewById(R.id.botonCambiarVista);
         botonTodasApps = findViewById(R.id.botonTodasApps);
@@ -208,6 +159,8 @@ public class MainActivity extends Activity {
         botonAudioPrev = findViewById(R.id.botonAudioPrev);
         botonAudioPlay = findViewById(R.id.botonAudioPlay);
         botonAudioNext = findViewById(R.id.botonAudioNext);
+        botonVizAnterior = findViewById(R.id.botonVizAnterior);
+        botonVizSiguiente = findViewById(R.id.botonVizSiguiente);
         dockFavoritos = findViewById(R.id.dockFavoritos);
         webVisualizador = findViewById(R.id.webVisualizador);
         webVisualizador.getSettings().setJavaScriptEnabled(true);
@@ -218,7 +171,13 @@ public class MainActivity extends Activity {
         webVisualizador.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage cm) {
-                Log.d(TAG, "WebView: " + cm.message() + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
+                String msg = cm.message();
+                Log.d(TAG, "WebView: " + msg + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
+                Matcher m = PATRON_NOMBRE_VIZ.matcher(msg);
+                if (m.find()) {
+                    String nombre = m.group(1);
+                    uiHandler.post(() -> textoNombreViz.setText(nombre));
+                }
                 return true;
             }
         });
@@ -232,6 +191,8 @@ public class MainActivity extends Activity {
         botonAudioPrev.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         botonAudioPlay.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
         botonAudioNext.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_NEXT));
+        botonVizAnterior.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizAnterior && window.vizAnterior()", null));
+        botonVizSiguiente.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizSiguiente && window.vizSiguiente()", null));
 
         List<AppInfo> apps = cargarAppsInstaladas();
         construirDock(apps);
@@ -245,8 +206,10 @@ public class MainActivity extends Activity {
         });
 
         uiHandler.post(actualizarReloj);
-        conectarConElCoche();
-        conectarConTorque();
+
+        Intent servicioIntent = new Intent(this, CocheDataService.class);
+        startForegroundService(servicioIntent);
+        bindService(servicioIntent, conexionServicioCoche, Context.BIND_AUTO_CREATE);
     }
 
     private void abrirApp(AppInfo info) {
@@ -320,9 +283,11 @@ public class MainActivity extends Activity {
             }
             webVisualizador.onResume();
             webVisualizador.setVisibility(View.VISIBLE);
+            controlesVisualizador.setVisibility(View.VISIBLE);
         } else {
             webVisualizador.onPause();
             webVisualizador.setVisibility(View.GONE);
+            controlesVisualizador.setVisibility(View.GONE);
         }
     }
 
@@ -386,31 +351,20 @@ public class MainActivity extends Activity {
         return apps;
     }
 
-    private void conectarConElCoche() {
-        Intent intent = new Intent();
-        intent.setClassName(QF_VEHICLE_PKG, QF_VEHICLE_SERVICE);
-        intent.setAction("com.qf.vehicle.service.ACTION_CAN_SERVICE");
-        try {
-            boolean bound = bindService(intent, canbusConnection, Context.BIND_AUTO_CREATE);
-            if (!bound) {
-                textoEstadoCan.setText("No se encontro el servicio del coche");
-                uiHandler.postDelayed(this::conectarConElCoche, 3000);
-            }
-        } catch (SecurityException e) {
-            Log.e(TAG, "Sin permiso para conectar con el servicio del coche", e);
-            textoEstadoCan.setText("Sin permiso para leer el coche");
-        }
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
         aplicarTema();
-        if (canbusClient == null) {
-            conectarConElCoche();
+        if (mostrandoVisualizador) {
+            webVisualizador.onResume();
         }
-        if (torqueClient == null) {
-            conectarConTorque();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (mostrandoVisualizador) {
+            webVisualizador.onPause();
         }
     }
 
@@ -426,15 +380,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        uiHandler.removeCallbacks(sondeoObd2);
         uiHandler.removeCallbacks(actualizarReloj);
-        try {
-            unbindService(canbusConnection);
-        } catch (Exception ignored) {
-        }
-        try {
-            unbindService(torqueConnection);
-        } catch (Exception ignored) {
+        if (servicioConectado) {
+            servicioCoche.removeListener(this);
+            unbindService(conexionServicioCoche);
+            servicioConectado = false;
         }
         webVisualizador.destroy();
     }
