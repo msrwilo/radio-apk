@@ -35,16 +35,9 @@ jobs:
           npm ci
           npx cap sync android
 
-      # Llave de firma fija, guardada en el repo (android/firma/debug.keystore).
-      # Etapa V (14 dic 2026): antes dependía de un secreto de GitHub que nunca quedó puesto,
-      # así que cada compilación firmaba con una llave distinta y ninguna actualización se
-      # podía instalar encima de la anterior (había que borrar la app primero). Con la llave
-      # fija en el repo, todas las compilaciones futuras firman igual y sí se actualizan solas.
-      - name: Poner la llave de firma fija
-        run: |
-          mkdir -p ~/.android
-          cp android/firma/debug.keystore ~/.android/debug.keystore
-
+      # Etapa V (14 dic 2026): la llave de firma fija ya queda referenciada directo en
+      # android/app/build.gradle (signingConfigs.debug -> android/firma/debug.keystore), así
+      # que no hace falta copiarla a ningún lado antes de compilar.
       - name: Compilar
         working-directory: android
         run: |
