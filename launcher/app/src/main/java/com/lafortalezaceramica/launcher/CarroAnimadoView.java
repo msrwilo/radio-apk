@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.util.AttributeSet;
@@ -149,6 +150,17 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
             float ancho = alto * coche.getWidth() / coche.getHeight();
             int x = Math.round((w - ancho) / 2f);
             int yb = Math.round(h * 0.985f);
+            // Sombra suave en el piso, para que el coche se funda con la carretera
+            float cx = w / 2f, cy = yb - alto * 0.04f, rx = ancho * 0.62f, ry = alto * 0.10f;
+            c.save();
+            c.translate(cx, cy);
+            c.scale(1f, ry / rx);
+            pintura.setShader(new RadialGradient(0, 0, rx,
+                    new int[]{oscuro ? 0xCC000000 : 0x77000000, 0x00000000}, new float[]{0.35f, 1f},
+                    Shader.TileMode.CLAMP));
+            c.drawCircle(0, 0, rx, pintura);
+            pintura.setShader(null);
+            c.restore();
             destino.set(x, Math.round(yb - alto), Math.round(x + ancho), yb);
             c.drawBitmap(coche, null, destino, pintura);
         }

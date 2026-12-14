@@ -1,6 +1,11 @@
 package com.lafortalezaceramica.launcher;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -191,9 +196,16 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonCerrarVault.setOnClickListener(v -> cerrarVault());
         vaultOverlay.setOnClickListener(v -> cerrarVault());
         panelVelocidad.setOnClickListener(v -> abrirMapaEnBloque());
-        botonAudioPrev.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
+        botonAudioPrev.setOnClickListener(v -> {
+            if (controlador != null) controlador.getTransportControls().skipToPrevious();
+            else enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        });
+        tarjetaAudioTemp.setOnClickListener(v -> abrirAppQueSuena());
         botonAudioPlay.setOnClickListener(v -> alternarReproduccion());
-        botonAudioNext.setOnClickListener(v -> enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_NEXT));
+        botonAudioNext.setOnClickListener(v -> {
+            if (controlador != null) controlador.getTransportControls().skipToNext();
+            else enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_NEXT);
+        });
         botonVizAnterior.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizAnterior && window.vizAnterior()", null));
         botonVizSiguiente.setOnClickListener(v -> webVisualizador.evaluateJavascript("window.vizSiguiente && window.vizSiguiente()", null));
 
@@ -209,6 +221,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         });
 
         uiHandler.post(actualizarReloj);
+        iniciarMedia();
 
         Intent servicioIntent = new Intent(this, CocheDataService.class);
         startForegroundService(servicioIntent);
@@ -232,10 +245,112 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
         intent.setComponent(info.component);
+        // Tarea propia: sin esto la app se abre dentro de la tarea del launcher y se cierra rara.
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        cerrarMapa();
         try {
             startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(this, "No se pudo abrir " + info.label, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ---- Sesiones de audio (quien suena, play/pausa) ----
+    private MediaSessionManager sesiones;
+    private MediaController controlador;
+    private final java.util.List<MediaController> vigilados = new java.util.ArrayList<>();
+    private final MediaController.Callback alCambiarMedia = new MediaController.Callback() {
+        @Override
+        public void onPlaybackStateChanged(PlaybackState estado) {
+            elegirControlador();
+        }
+
+        @Override
+        public void onSessionDestroyed() {
+            elegirControlador();
+        }
+    };
+
+    private void iniciarMedia() {
+        try {
+            sesiones = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+            ComponentName cn = new ComponentName(this, MediaListener.class);
+            sesiones.addOnActiveSessionsChangedListener(lista -> elegirControlador(), cn, uiHandler);
+            elegirControlador();
+        } catch (SecurityException e) {
+            Log.w("Launcher", "Sin acceso a las sesiones de audio (falta activar el escucha)", e);
+        }
+    }
+
+    private static boolean suena(MediaController c) {
+        PlaybackState st = c.getPlaybackState();
+        return st != null && st.getState() == PlaybackState.STATE_PLAYING;
+    }
+
+    /** Se queda con la sesion que esta en play; si ninguna, con la primera. */
+    private void elegirControlador() {
+        if (sesiones == null) return;
+        java.util.List<MediaController> lista;
+        try {
+            lista = sesiones.getActiveSessions(new ComponentName(this, MediaListener.class));
+        } catch (SecurityException e) {
+            return;
+        }
+        for (MediaController c : vigilados) c.unregisterCallback(alCambiarMedia);
+        vigilados.clear();
+        MediaController elegido = null;
+        for (MediaController c : lista) {
+            c.registerCallback(alCambiarMedia, uiHandler);
+            vigilados.add(c);
+            if (elegido == null || (suena(c) && !suena(elegido))) elegido = c;
+        }
+        controlador = elegido;
+        pintarPlay();
+    }
+
+    private void pintarPlay() {
+        boolean suena;
+        if (controlador != null) {
+            suena = suena(controlador);
+        } else {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            suena = am != null && am.isMusicActive();
+        }
+        botonAudioPlay.setText(suena ? "II" : "\u25B6");
+    }
+
+    /** Tocar la tarjeta de audio abre la app que esta sonando (o la radio si no hay ninguna). */
+    private void abrirAppQueSuena() {
+        try {
+            if (controlador != null) {
+                PendingIntent pi = controlador.getSessionActivity();
+                if (pi != null) {
+                    pi.send();
+                    return;
+                }
+                Intent i = getPackageManager().getLaunchIntentForPackage(controlador.getPackageName());
+                if (i != null) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return;
+                }
+            }
+            Intent radio = getPackageManager().getLaunchIntentForPackage(RADIO_PKG);
+            if (radio != null) {
+                radio.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(radio);
+            }
+        } catch (Exception e) {
+            Log.w("Launcher", "No se pudo abrir la app de audio", e);
+        }
+    }
+
+    /** Oculta la ventana flotante del mapa, como el launcher original (QFApi.disableFreeformShow). */
+    private void cerrarMapa() {
+        try {
+            Class.forName("android.qf.os.QFApi").getMethod("disableFreeformShow", Context.class).invoke(null, this);
+        } catch (Throwable t) {
+            Log.w("Launcher", "No se pudo ocultar el mapa", t);
         }
     }
 
@@ -247,6 +362,15 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
      * tecla), se abre la radio, que retoma sola lo ultimo que sonaba, y se regresa al launcher.
      */
     private void alternarReproduccion() {
+        if (controlador != null) {
+            PlaybackState st = controlador.getPlaybackState();
+            if (st != null && st.getState() == PlaybackState.STATE_PLAYING) {
+                controlador.getTransportControls().pause();
+            } else {
+                controlador.getTransportControls().play();
+            }
+            return;
+        }
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         boolean sonaba = am != null && am.isMusicActive();
         enviarTeclaMedia(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
@@ -333,6 +457,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void alternarVisualizador() {
+        cerrarMapa();
         mostrandoVisualizador = !mostrandoVisualizador;
         if (mostrandoVisualizador) {
             if (webVisualizador.getUrl() == null) {
@@ -342,10 +467,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             webVisualizador.setVisibility(View.VISIBLE);
             controlesVisualizador.setVisibility(View.VISIBLE);
             carroAnimado.detener();
+            carroAnimado.setVisibility(View.GONE); // si no, tapa al visualizador
         } else {
             webVisualizador.onPause();
             webVisualizador.setVisibility(View.GONE);
             controlesVisualizador.setVisibility(View.GONE);
+            carroAnimado.setVisibility(View.VISIBLE);
             carroAnimado.iniciar();
         }
     }
