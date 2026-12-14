@@ -35,19 +35,15 @@ jobs:
           npm ci
           npx cap sync android
 
-      # Llave de firma fija (opcional). Con ella, cada APK nueva se instala encima de la anterior sin perder los datos de la app.
-      # Sin ella, GitHub genera una llave distinta en cada compilación y Android no deja actualizar: hay que desinstalar primero.
-      - name: Poner la llave de firma (si existe el secreto)
-        env:
-          LLAVE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+      # Llave de firma fija, guardada en el repo (android/firma/debug.keystore).
+      # Etapa V (14 dic 2026): antes dependía de un secreto de GitHub que nunca quedó puesto,
+      # así que cada compilación firmaba con una llave distinta y ninguna actualización se
+      # podía instalar encima de la anterior (había que borrar la app primero). Con la llave
+      # fija en el repo, todas las compilaciones futuras firman igual y sí se actualizan solas.
+      - name: Poner la llave de firma fija
         run: |
-          if [ -n "$LLAVE" ]; then
-            mkdir -p ~/.android
-            echo "$LLAVE" | base64 -d > ~/.android/debug.keystore
-            echo "Usando la llave guardada en el secreto."
-          else
-            echo "Sin secreto DEBUG_KEYSTORE_BASE64: se usa una llave nueva."
-          fi
+          mkdir -p ~/.android
+          cp android/firma/debug.keystore ~/.android/debug.keystore
 
       - name: Compilar
         working-directory: android
@@ -63,14 +59,11 @@ jobs:
           retention-days: 30
 
       # Etapa U (3 dic 2026): cada APK queda como versión «apk-<n>» (n = versionCode). La app la ve y se actualiza sola.
-      # Sin la llave fija no se publica: Android no dejaría instalarla encima de la anterior.
       - name: Publicar la versión para que la app se actualice sola
         env:
           GH_TOKEN: ${{ github.token }}
-          LLAVE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           MENSAJE: ${{ github.event.head_commit.message }}
         run: |
-          if [ -z "$LLAVE" ]; then echo "Sin llave fija: no publico la versión."; exit 0; fi
           N=${{ github.run_number }}
           F=La-Fortaleza-Radio-$N.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk "$F"
