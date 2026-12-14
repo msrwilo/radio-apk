@@ -346,6 +346,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     /** Oculta la ventana flotante del mapa, como el launcher original (QFApi.disableFreeformShow). */
+    private void enableFreeform() {
+        try {
+            Class.forName("android.qf.os.QFApi").getMethod("enableFreeformShow").invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void cerrarMapa() {
         try {
             Class.forName("android.qf.os.QFApi").getMethod("disableFreeformShow", Context.class).invoke(null, this);
@@ -425,7 +432,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             // WINDOWING_MODE_FREEFORM = 5; setLaunchWindowingMode es API oculta.
             android.app.ActivityOptions.class
                     .getMethod("setLaunchWindowingMode", int.class).invoke(opciones, 5);
+            enableFreeform();
             startActivity(intent, opciones.toBundle());
+            mapaAbierto = true;
         } catch (Throwable t) {
             Log.w("Launcher", "Freeform no disponible, Maps a pantalla completa", t);
             try {
@@ -456,7 +465,14 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         vaultOverlay.setVisibility(View.GONE);
     }
 
+    private boolean mapaAbierto = false;
+
     private void alternarVisualizador() {
+        if (mapaAbierto) { // el boton solo cierra el mapa y deja ver el coche
+            mapaAbierto = false;
+            cerrarMapa();
+            return;
+        }
         cerrarMapa();
         mostrandoVisualizador = !mostrandoVisualizador;
         if (mostrandoVisualizador) {
