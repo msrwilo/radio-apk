@@ -915,25 +915,36 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     /** Maps esta a la vista (en el bloque) aunque el launcher se haya recreado. */
     private boolean mapsVisible() {
         try {
-            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-                if (p.processName.equals(MAPS_PKG) && p.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) return true;
-            }
-        } catch (Exception ignored) { }
+            Object r = Class.forName("android.qf.os.QFApi").getMethod("isFreeformTask", Context.class, String.class).invoke(null, this, MAPS_PKG);
+            if (r instanceof Boolean && (Boolean) r) return true;
+        } catch (Throwable ignored) { }
         return false;
+    }
+
+    /** Pasa Maps de ventana flotante a pantalla completa con la API del equipo (como hace CarSettings). */
+    private boolean mapsAPantallaCompleta() {
+        try {
+            Class<?> q = Class.forName("android.qf.os.QFApi");
+            q.getMethod("clearLaunchParamsForPackages", String.class).invoke(null, MAPS_PKG);
+            q.getMethod("fullscreenStartActivity", Context.class, String.class).invoke(null, this, MAPS_PKG);
+            return true;
+        } catch (Throwable t) {
+            Log.w("Launcher", "QFApi pantalla completa", t);
+            return false;
+        }
     }
 
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
-            Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
-            if (intent == null) return;
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             mapaAbierto = false;
-            cerrarMapa();
-            uiHandler.postDelayed(() -> {
-                enableFreeform();
-                try { startActivity(intent); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); }
-            }, 350);
+            if (!mapsAPantallaCompleta()) {
+                Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
+                if (intent != null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    cerrarMapa();
+                    uiHandler.postDelayed(() -> { try { startActivity(intent); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } }, 350);
+                }
+            }
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
