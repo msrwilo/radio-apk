@@ -311,6 +311,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void abrirApp(AppInfo info) {
+        if (info.component != null && MAPS_PKG.equals(info.component.getPackageName())) { // Maps va en el bloque del coche
+            abrirMapaEnBloque();
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
         intent.setComponent(info.component);
