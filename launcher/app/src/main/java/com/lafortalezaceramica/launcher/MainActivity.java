@@ -268,7 +268,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                 case android.view.MotionEvent.ACTION_UP:
                     float d = (float) Math.hypot(ev.getX() - dedo[0], ev.getY() - dedo[1]);
                     if (d < 20 * getResources().getDisplayMetrics().density && ev.getEventTime() - dedo[2] < 500) {
-                        controlesVisualizador.setVisibility(controlesVisualizador.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                        boolean ver = controlesVisualizador.getVisibility() != View.VISIBLE;
+                        controlesVisualizador.setVisibility(ver ? View.VISIBLE : View.GONE);
+                        findViewById(R.id.botonSalirCompleto).setVisibility(ver && vizPantallaCompleta ? View.VISIBLE : View.GONE);
                     }
                     break;
             }
