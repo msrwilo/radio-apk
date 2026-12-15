@@ -76,36 +76,37 @@ export function buildCarretera(estado) {
         fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying vec3 vM; varying float vD,vS,vV;
           float h(vec2 p){ vec3 q=fract(vec3(mod(p,127.0).xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
           void main(){
-            float pi=floor(vS*5.0);
+            float sd=floor(vS*1024.0+0.5)/1024.0; // la semilla llega interpolada: se redondea para que no parpadee por precision
+            float pi=floor(sd*5.0);
             vec3 dia=pi<1.0?vec3(0.93,0.52,0.36):pi<2.0?vec3(0.97,0.78,0.38):pi<3.0?vec3(0.30,0.66,0.70):pi<4.0?vec3(0.92,0.46,0.58):vec3(0.50,0.58,0.88);
             dia*=(0.78+0.22*abs(vN.x))*(0.9+0.1*vL.y);
-            vec3 noche=mix(vec3(0.03,0.015,0.07),vec3(0.015,0.03,0.09),vS);
+            vec3 noche=mix(vec3(0.03,0.015,0.07),vec3(0.015,0.03,0.09),sd);
             vec3 c=mix(dia,noche,uNoche);
             if(abs(vN.y)<0.5){
               // las ventanas se miden en metros (u a lo largo de la cara, v de altura): no se estiran con el tamano
               float u=abs(vN.x)>0.5?vM.z:vM.x;
               float v=vM.y;
-              vec2 cel=vec2(floor(u/2.4+vS*9.0),floor(v/3.2));
-              vec2 fr=vec2(fract(u/2.4+vS*9.0),fract(v/3.2));
+              vec2 cel=vec2(floor(u/2.4+sd*9.0),floor(v/3.2));
+              vec2 fr=vec2(fract(u/2.4+sd*9.0),fract(v/3.2));
               float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.22,fr.y)*step(fr.y,0.78);
               ven*=1.0-smoothstep(70.0,150.0,vD);
-              float hh=h(cel+vS*53.0);
+              float hh=h(cel+sd*53.0);
               float encendida=step(0.55-vV*0.35,hh);
-              float pc=h(cel*1.7+vS*11.0);
+              float pc=h(cel*1.7+sd*11.0);
               vec3 neon=pc<0.3?vec3(0.1,0.95,1.0):pc<0.55?vec3(1.0,0.1,0.7):pc<0.75?vec3(0.7,0.35,1.0):vec3(1.0,0.7,0.2);
               c=mix(c,c*0.35+vec3(0.10,0.20,0.32),ven*(1.0-uNoche));          // de dia: vidrio
               c+=neon*ven*encendida*uNoche*(0.32+vV*vV*0.8+uKick*0.12);       // de noche: ventanas de neon
               // franjas de neon horizontales (carteles) en algunos pisos
-              float banda=step(0.82,h(vec2(floor(v/9.0),vS*40.0)))*step(fract(v/9.0),0.07);
-              vec3 nb=vS<0.5?vec3(1.0,0.1,0.7):vec3(0.1,0.9,1.0);
+              float banda=step(0.82,h(vec2(floor(v/9.0),sd*40.0)))*step(fract(v/9.0),0.07);
+              vec3 nb=sd<0.5?vec3(1.0,0.1,0.7):vec3(0.1,0.9,1.0);
               c+=nb*banda*uNoche*(0.8+vV*0.7);
               // aristas verticales de neon en las esquinas
               float ar=step(0.4,abs(vL.x))*step(0.4,abs(vL.z));
-              c+=mix(vec3(0.1,0.9,1.0),vec3(1.0,0.1,0.7),vS)*ar*uNoche*(0.35+vV*0.45);
+              c+=mix(vec3(0.1,0.9,1.0),vec3(1.0,0.1,0.7),sd)*ar*uNoche*(0.35+vV*0.45);
               // borde de arriba que se enciende con el nivel
               float tope=smoothstep(0.93,1.0,vL.y);
-              vec3 acento=mix(vec3(0.95,0.55,0.25),vec3(1.0,0.35,0.55),vS);
-              vec3 acentoN=mix(vec3(0.1,0.95,1.0),vec3(1.0,0.1,0.75),step(0.5,vS));
+              vec3 acento=mix(vec3(0.95,0.55,0.25),vec3(1.0,0.35,0.55),sd);
+              vec3 acentoN=mix(vec3(0.1,0.95,1.0),vec3(1.0,0.1,0.75),step(0.5,sd));
               c=mix(c,mix(acento,acentoN,uNoche),tope*(0.25+vV*0.9+uKick*0.4)*mix(0.6,1.0,uNoche));
             }
             float f=smoothstep(uFogN,uFogF,vD);
