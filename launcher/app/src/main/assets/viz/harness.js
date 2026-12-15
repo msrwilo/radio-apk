@@ -122,7 +122,7 @@ window.audioFft = (b64, sr) => {
   mags[0] = 0; // el primer par es DC/Nyquist
   A.nuevoFft(mags, sr || 44100);
   if (!window._fftContados) window._fftContados = 0;
-  if (++window._fftContados % 100 === 1) console.log('Audio real: paquete ' + window._fftContados + ', pico ' + Math.max(...mags).toFixed(3) + ', sr ' + sr);
+  if (++window._fftContados % 15 === 1) console.log('Audio real: paquete ' + window._fftContados + ', pico ' + Math.max(...mags).toFixed(3) + ', sr ' + sr);
 };
 
 let renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
