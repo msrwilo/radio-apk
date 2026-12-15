@@ -27,7 +27,7 @@ jobs:
         working-directory: launcher
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace -PversionCode=${{ github.run_number }} -PversionCode=${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:

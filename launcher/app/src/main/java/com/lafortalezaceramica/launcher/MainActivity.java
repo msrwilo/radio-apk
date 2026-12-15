@@ -72,7 +72,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private TextView textoAmPm;
     private TextView textoFecha;
     private TextView textoNombreViz;
-    private TextView botonTema;
+    private TextView botonTema, botonActualizar;
+    private ActualizadorLauncher actualizador;
     private AppGridAdapter adaptadorApps;
     private TextView textoTitulo, textoArtista;
     private TextView botonCambiarVista;
@@ -198,6 +199,15 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         textoFecha = findViewById(R.id.textoFecha);
         textoNombreViz = findViewById(R.id.textoNombreViz);
         botonTema = findViewById(R.id.botonTema);
+        botonActualizar = findViewById(R.id.botonActualizar);
+        actualizador = new ActualizadorLauncher(this, new ActualizadorLauncher.Aviso() {
+            @Override public void hayVersion(int numero) {
+                botonActualizar.setText("\u2B06 Actualizar (" + numero + ")");
+                botonActualizar.setVisibility(View.VISIBLE);
+            }
+            @Override public void mensaje(String texto) { Toast.makeText(MainActivity.this, texto, Toast.LENGTH_LONG).show(); }
+        });
+        botonActualizar.setOnClickListener(v -> actualizador.instalar());
         textoTitulo = findViewById(R.id.textoTitulo);
         textoArtista = findViewById(R.id.textoArtista);
         textoTitulo.setSelected(true); // para que corra el titulo largo
@@ -720,11 +730,33 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     private interface AlElegir { void app(AppInfo a); }
 
+    /** Lista de apps con su icono y nombre (para elegir cual poner en el dock). */
     private void elegirApp(String titulo, AlElegir alElegir) {
-        String[] nombres = new String[todasLasApps.size()];
-        for (int i = 0; i < nombres.length; i++) nombres[i] = todasLasApps.get(i).label;
+        final int fg = (modoOscuro ? PALETA_OSCURA : PALETA_CLARA)[2];
+        android.widget.ListAdapter adaptador = new android.widget.BaseAdapter() {
+            @Override public int getCount() { return todasLasApps.size(); }
+            @Override public Object getItem(int i) { return todasLasApps.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override
+            public View getView(int i, View v, ViewGroup parent) {
+                android.widget.LinearLayout fila = new android.widget.LinearLayout(MainActivity.this);
+                fila.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                fila.setPadding(24, 8, 24, 8);
+                ImageView ic = new ImageView(MainActivity.this);
+                ic.setImageDrawable(todasLasApps.get(i).icon);
+                fila.addView(ic, new android.widget.LinearLayout.LayoutParams(56, 56));
+                TextView t = new TextView(MainActivity.this);
+                t.setText(todasLasApps.get(i).label);
+                t.setTextSize(16);
+                t.setTextColor(0xFFFFFFFF);
+                t.setPadding(24, 0, 0, 0);
+                fila.addView(t);
+                return fila;
+            }
+        };
         new android.app.AlertDialog.Builder(this).setTitle(titulo)
-                .setItems(nombres, (d, cual) -> alElegir.app(todasLasApps.get(cual))).show();
+                .setAdapter(adaptador, (d, cual) -> alElegir.app(todasLasApps.get(cual))).show();
     }
 
     /** Desde la boveda: apretado largo sobre una app la agrega al dock (si esta lleno, pregunta cual reemplazar). */
@@ -741,10 +773,31 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             Toast.makeText(this, info.label + " agregada al dock", Toast.LENGTH_SHORT).show();
             return;
         }
-        String[] nombres = new String[favoritos.size()];
-        for (int i = 0; i < nombres.length; i++) { AppInfo a = appPorClave(favoritos.get(i)); nombres[i] = a == null ? "?" : a.label; }
+        final java.util.List<AppInfo> enDock = new ArrayList<>();
+        for (String f : favoritos) { AppInfo a = appPorClave(f); if (a != null) enDock.add(a); }
+        android.widget.ListAdapter adaptador = new android.widget.BaseAdapter() {
+            @Override public int getCount() { return enDock.size(); }
+            @Override public Object getItem(int i) { return enDock.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override
+            public View getView(int i, View v, ViewGroup parent) {
+                android.widget.LinearLayout fila = new android.widget.LinearLayout(MainActivity.this);
+                fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                fila.setPadding(24, 8, 24, 8);
+                ImageView ic = new ImageView(MainActivity.this);
+                ic.setImageDrawable(enDock.get(i).icon);
+                fila.addView(ic, new android.widget.LinearLayout.LayoutParams(56, 56));
+                TextView t = new TextView(MainActivity.this);
+                t.setText(enDock.get(i).label);
+                t.setTextSize(16);
+                t.setTextColor(0xFFFFFFFF);
+                t.setPadding(24, 0, 0, 0);
+                fila.addView(t);
+                return fila;
+            }
+        };
         new android.app.AlertDialog.Builder(this).setTitle("El dock esta lleno. ¿A cuál reemplazo?")
-                .setItems(nombres, (d, cual) -> { favoritos.set(cual, clave); guardarFavoritos(); pintarDock(); }).show();
+                .setAdapter(adaptador, (d, cual) -> { favoritos.set(cual, clave); guardarFavoritos(); pintarDock(); }).show();
     }
 
     private void abrirVault() {
@@ -928,6 +981,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         super.onResume();
         actualizarTemaAutomatico();
         aplicarTema();
+        actualizador.revisar();
         uiHandler.removeCallbacks(tickTema);
         uiHandler.postDelayed(tickTema, 60000);
         if (mostrandoVisualizador) {
