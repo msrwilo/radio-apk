@@ -249,7 +249,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
         mostrarVisualizador();
-        if (vizPantallaCompleta) { findViewById(R.id.columnaDerecha).setVisibility(View.GONE); findViewById(R.id.dock).setVisibility(View.GONE); }
+        if (vizPantallaCompleta) aplicarPantallaCompleta();
         findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
         botonTema.setOnClickListener(v -> alternarTema());
         botonTodasApps.setOnClickListener(v -> abrirVault());
@@ -285,6 +285,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         uiHandler.post(actualizarReloj);
         iniciarMedia();
+        retomarAlArrancar();
 
         Intent servicioIntent = new Intent(this, CocheDataService.class);
         startForegroundService(servicioIntent);
@@ -404,6 +405,37 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
         botonAudioPlay.setText(suena ? "II" : "\u25B6");
         pintarQueSuena();
+        // Recuerda si sonaba al apagar el coche (solo play/pausa explicitos; STOPPED o sesion muerta no cuentan)
+        if (controlador != null && arranqueMediaHecho) {
+            PlaybackState st = controlador.getPlaybackState();
+            if (st != null && (st.getState() == PlaybackState.STATE_PLAYING || st.getState() == PlaybackState.STATE_PAUSED)) {
+                getSharedPreferences("media", MODE_PRIVATE).edit()
+                        .putBoolean("sonaba", st.getState() == PlaybackState.STATE_PLAYING)
+                        .putString("paquete", controlador.getPackageName()).apply();
+            }
+        }
+    }
+
+    private static boolean arranqueMediaHecho = false;
+
+    /** Al encender el coche: si sonaba algo al apagarlo, lo retoma (la radio sigue sola con lo ultimo que sonaba). */
+    private void retomarAlArrancar() {
+        if (arranqueMediaHecho) return;
+        uiHandler.postDelayed(() -> {
+            if (arranqueMediaHecho) return;
+            arranqueMediaHecho = true;
+            android.content.SharedPreferences pm = getSharedPreferences("media", MODE_PRIVATE);
+            if (!pm.getBoolean("sonaba", false)) return;
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.isMusicActive()) return;
+            if (controlador != null) { controlador.getTransportControls().play(); return; }
+            Intent app = getPackageManager().getLaunchIntentForPackage(pm.getString("paquete", RADIO_PKG));
+            if (app == null) return;
+            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(app); } catch (Exception e) { return; }
+            uiHandler.postDelayed(() -> startActivity(new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)), 2500);
+        }, 6000);
     }
 
     /** Nombre de la cancion y artista (o album) de lo que suena; si no trae datos, el nombre de la app. */
@@ -845,9 +877,22 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
+        aplicarPantallaCompleta();
+    }
+
+    private void aplicarPantallaCompleta() {
         int v = vizPantallaCompleta ? View.GONE : View.VISIBLE;
         findViewById(R.id.columnaDerecha).setVisibility(v);
         findViewById(R.id.dock).setVisibility(v);
+        android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) bloqueCoche.getLayoutParams();
+        int m = vizPantallaCompleta ? 0 : (int) (12 * getResources().getDisplayMetrics().density);
+        lp.setMargins(m, m, m, m);
+        bloqueCoche.setLayoutParams(lp);
+        // Oculta tambien las barras del sistema (sin borde ni franja)
+        getWindow().getDecorView().setSystemUiVisibility(vizPantallaCompleta
+                ? (View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                   | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+                : View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
     // El visualizador es la unica vista del bloque del coche (el auto estatico se quito el 15 dic 2026).
