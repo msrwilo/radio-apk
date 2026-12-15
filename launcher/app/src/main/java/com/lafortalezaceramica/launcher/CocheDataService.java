@@ -206,8 +206,10 @@ public class CocheDataService extends Service {
             if (torqueClient != null) {
                 try {
                     boolean conectado = torqueClient.isConnectedToECU();
+                    Log.i(TAG, "Torque conectadoECU=" + conectado);
                     if (conectado) {
                         double[] valores = torqueClient.getPIDValuesAsDouble(new String[]{"0x0105"});
+                        Log.i(TAG, "Torque PID 0x0105=" + (valores == null ? "null" : java.util.Arrays.toString(valores)));
                         if (valores != null && valores.length >= 1 && valores[0] > 0) {
                             final float temp = (float) valores[0];
                             ultimaTemperatura = temp;

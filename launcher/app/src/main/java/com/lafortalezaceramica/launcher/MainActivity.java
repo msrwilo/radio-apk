@@ -688,6 +688,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         android.graphics.drawable.Drawable d = getDrawable(mapaAbierto || mapsVisible() ? R.drawable.ic_nota : R.drawable.ic_mapa).mutate();
         d.setTint(p[3]);
         botonModo.setText("");
+        botonModo.setPadding(0, (int) (14 * getResources().getDisplayMetrics().density), 0, 0);
         botonModo.setCompoundDrawablesWithIntrinsicBounds(null, d, null, null);
         botonModo.setBackgroundColor(p[5]);
     }
