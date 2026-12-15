@@ -249,6 +249,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
         mostrarVisualizador();
+        if (vizPantallaCompleta) { findViewById(R.id.columnaDerecha).setVisibility(View.GONE); findViewById(R.id.dock).setVisibility(View.GONE); }
         findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
         botonTema.setOnClickListener(v -> alternarTema());
         botonTodasApps.setOnClickListener(v -> abrirVault());
@@ -821,9 +822,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         vaultOverlay.setVisibility(View.GONE);
     }
 
-    private boolean mapaAbierto = false;
+    private static boolean mapaAbierto = false; // static: la actividad se recrea al abrir Maps en ventana
 
-    private boolean vizPantallaCompleta = false;
+    private static boolean vizPantallaCompleta = false;
 
     // Boton de pantalla completa: abre a pantalla completa lo que este en el bloque (Maps o el visualizador).
     private void alternarVisualizador() {
