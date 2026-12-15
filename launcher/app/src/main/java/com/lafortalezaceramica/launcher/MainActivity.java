@@ -115,11 +115,21 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     };
 
+    private int ultimaKmh = 0;
+
+    // La escena «Carretera» necesita los km/h y el modo claro/oscuro
+    private void enviarEstadoViz() {
+        if (!mostrandoVisualizador || webVisualizador == null) return;
+        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + ")", null);
+    }
+
     @Override
     public void onVelocidad(int kmh) {
         uiHandler.post(() -> {
             textoVelocidad.setText(String.valueOf(kmh));
             carroAnimado.setVelocidad(kmh);
+            ultimaKmh = kmh;
+            enviarEstadoViz();
         });
     }
 
@@ -180,6 +190,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         webVisualizador.getSettings().setAllowFileAccess(true);
         webVisualizador.getSettings().setAllowFileAccessFromFileURLs(true);
         webVisualizador.getSettings().setAllowUniversalAccessFromFileURLs(true);
+        webVisualizador.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public void onPageFinished(android.webkit.WebView v, String url) {
+                enviarEstadoViz();
+            }
+        });
         webVisualizador.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage cm) {
@@ -599,6 +615,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             webVisualizador.setVisibility(View.VISIBLE);
             iniciarAnalizador();
             controlesVisualizador.setVisibility(View.VISIBLE);
+            panelVelocidad.setVisibility(View.GONE); // el velocimetro lo dibuja «Carretera»
+            enviarEstadoViz();
             carroAnimado.detener();
             carroAnimado.setVisibility(View.GONE); // si no, tapa al visualizador
         } else {
@@ -607,6 +625,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             webVisualizador.setVisibility(View.GONE);
             controlesVisualizador.setVisibility(View.GONE);
             carroAnimado.setVisibility(View.VISIBLE);
+            panelVelocidad.setVisibility(View.VISIBLE);
             carroAnimado.iniciar();
         }
     }
@@ -715,6 +734,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonTodasApps.setTextColor(panel);
         botonTodasApps.setBackgroundColor(acento);
         carroAnimado.setModoOscuro(modoOscuro);
+        enviarEstadoViz();
 
         ViewGroup vaultPanel = (ViewGroup) ((ViewGroup) vaultOverlay).getChildAt(0);
         vaultPanel.setBackgroundColor(fondo);

@@ -1,0 +1,226 @@
+// Escena «Carretera» (E3, 15 dic 2026): el Honda City de Wilo visto desde atrás,
+// la carretera corre a los km/h reales (GPS, los manda el launcher con
+// window.vizEstado), los edificios de los lados suben y bajan con la música
+// (como «Ciudad» de la radio) y en cada golpe pasan ráfagas de luz.
+// De día claro y de noche oscura (Tanizaki: noche de pocos puntos de luz).
+// Es el único visualizador con velocímetro. Corre a 30 cuadros por segundo.
+
+export function buildCarretera(estado) {
+  return [{
+    name: 'Carretera', fps: 30, velocimetro: true, create({ THREE, renderer, A, mobile }) {
+      renderer.toneMapping = THREE.NoToneMapping;
+      const scene = new THREE.Scene();
+      const DIA = { cielo: new THREE.Color(0xd9e3ee), asfalto: new THREE.Color(0x8d939c), linea: new THREE.Color(0xf4f4f0) };
+      const NOCHE = { cielo: new THREE.Color(0x0a0f20), asfalto: new THREE.Color(0x15171e), linea: new THREE.Color(0xb9bfd0) };
+      const cielo = new THREE.Color(), tmpC = new THREE.Color();
+      scene.background = cielo;
+      scene.fog = new THREE.Fog(cielo, 40, 230);
+
+      const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 400);
+      cam.position.set(0, 2.3, 6.4);
+      cam.lookAt(0, 1.3, -12);
+
+      // ---- Carretera: un plano largo; las rayas se desplazan con la distancia recorrida ----
+      const LARGO = 420;
+      const roadU = {
+        uOff: { value: 0 }, uAsf: { value: new THREE.Color() }, uLin: { value: new THREE.Color() },
+        uNoche: { value: 0 }, uKick: { value: 0 }, uFogC: { value: cielo }, uFogN: { value: 40 }, uFogF: { value: 230 },
+      };
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(14, LARGO, 1, 1), new THREE.ShaderMaterial({
+        uniforms: roadU,
+        vertexShader: `varying vec2 vP; varying float vD;
+          void main(){ vec4 w=modelMatrix*vec4(position,1.0); vP=w.xz; vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
+        fragmentShader: `uniform float uOff,uNoche,uKick,uFogN,uFogF; uniform vec3 uAsf,uLin,uFogC; varying vec2 vP; varying float vD;
+          float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+          void main(){
+            float x=abs(vP.x+1.8), z=vP.y-uOff;
+            vec3 c=uAsf*(0.93+0.07*h(floor(vP*vec2(6.0,3.0)+vec2(0.0,floor(uOff*3.0)))));
+            float borde=step(x,3.75)*step(3.55,x);
+            float centro=step(x,0.08)*step(0.55,fract(z/9.0));
+            c=mix(c,uLin,max(borde,centro));
+            c=mix(c,uAsf*0.7,step(3.75,x));
+            // luz de los faros del coche que va atrás de la cámara, solo de noche
+            float faro=exp(-pow(vP.x*0.32,2.0))*exp(-pow((vP.y+6.0)*0.08,2.0));
+            c+=vec3(0.35,0.32,0.26)*faro*uNoche*0.25;
+            float f=smoothstep(uFogN,uFogF,vD);
+            gl_FragColor=vec4(mix(c,uFogC,f),1.0);
+            #include <colorspace_fragment>
+          }`,
+      }));
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(-1.8, 0, -LARGO / 2 + 12);
+      // banquetas y suelo a los lados
+      const suelo = new THREE.Mesh(new THREE.PlaneGeometry(200, LARGO), new THREE.MeshBasicMaterial({ color: 0xc9c6c0 }));
+      suelo.rotation.x = -Math.PI / 2; suelo.position.set(0, -0.02, -LARGO / 2 + 12);
+      scene.add(suelo);
+      const SUELO_DIA = new THREE.Color(0xc9c6c0), SUELO_NOCHE = new THREE.Color(0x0c0d12);
+      scene.add(road);
+
+      // ---- Edificios a los lados: alturas al ritmo de la música ----
+      const POR_LADO = mobile ? 34 : 48, N = POR_LADO * 2, TRAMO = 260;
+      const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+      const semilla = new Float32Array(N), banda = new Float32Array(N);
+      geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(semilla, 1));
+      geo.setAttribute('aLvl', new THREE.InstancedBufferAttribute(banda, 1));
+      const bU = { uNoche: { value: 0 }, uKick: { value: 0 }, uT: { value: 0 }, uFogC: { value: cielo }, uFogN: { value: 40 }, uFogF: { value: 230 } };
+      const edif = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+        uniforms: bU,
+        vertexShader: `attribute float aSeed,aLvl; varying vec3 vL; varying vec3 vN; varying float vD,vS,vV;
+          void main(){ vS=aSeed; vV=aLvl; vL=position; vN=normal;
+            vec4 w=modelMatrix*instanceMatrix*vec4(position,1.0); vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
+        fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying float vD,vS,vV;
+          float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+          void main(){
+            vec3 dia=mix(vec3(0.42,0.38,0.33),vec3(0.30,0.35,0.42),vS)*(0.82+0.18*abs(vN.x));
+            vec3 noche=vec3(0.006,0.007,0.012);
+            vec3 c=mix(dia,noche,uNoche);
+            if(abs(vN.y)<0.5){
+              vec2 cel=vec2(floor(vL.z*6.0+vS*7.0),floor(vL.y*14.0));
+              vec2 fr=vec2(fract(vL.z*6.0+vS*7.0),fract(vL.y*14.0));
+              float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.3,fr.y)*step(fr.y,0.75);
+              float encendida=step(0.62-vV*0.4,h(cel+vS*53.0));
+              vec3 calida=mix(vec3(1.0,0.78,0.45),vec3(0.55,0.8,1.0),step(0.8,h(cel*1.3+vS)));
+              c=mix(c,c*0.45+vec3(0.02,0.035,0.06),ven*(1.0-uNoche));          // de día: vidrio
+              c+=calida*ven*encendida*uNoche*(0.35+vV*vV*1.3);              // de noche: ventanas
+              // borde de arriba que se enciende con el nivel
+              float tope=smoothstep(0.93,1.0,vL.y);
+              vec3 acento=mix(vec3(0.95,0.55,0.25),vec3(1.0,0.35,0.55),vS);
+              c=mix(c,acento,tope*(0.25+vV*0.9+uKick*0.4)*mix(0.6,1.0,uNoche));
+            }
+            float f=smoothstep(uFogN,uFogF,vD);
+            gl_FragColor=vec4(mix(c,uFogC,f),1.0);
+            #include <colorspace_fragment>
+          }`,
+      }), N);
+      edif.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      edif.frustumCulled = false;
+      scene.add(edif);
+      const bx = new Float32Array(N), bz0 = new Float32Array(N), bw = new Float32Array(N), bd = new Float32Array(N), bh = new Float32Array(N), bnd = new Uint8Array(N), suave = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const lado = i < POR_LADO ? -1 : 1;
+        const k = i % POR_LADO;
+        semilla[i] = Math.random();
+        bw[i] = 5 + Math.random() * 7; bd[i] = 5 + Math.random() * 6;
+        bx[i] = -1.8 + lado * (8 + bw[i] / 2 + Math.random() * 6);
+        bz0[i] = (k / POR_LADO) * TRAMO + Math.random() * 3;
+        bh[i] = 7 + Math.random() * 18 * (Math.random() < 0.2 ? 1.8 : 1);
+        bnd[i] = Math.floor(Math.random() * 200) + 6;
+      }
+
+      // ---- Coche: la misma imagen del launcher, de día o de noche ----
+      const carga = new THREE.TextureLoader();
+      const texDia = carga.load('../coche/honda_city.png'), texNoche = carga.load('../coche/honda_city_noche.png');
+      texDia.colorSpace = texNoche.colorSpace = THREE.SRGBColorSpace;
+      const ANCHO = 2.0, ALTO = ANCHO * 457 / 516;
+      const coche = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO, ALTO), new THREE.MeshBasicMaterial({ map: texDia, transparent: true, fog: false, depthWrite: false }));
+      coche.position.set(0, ALTO / 2 - 0.02, 0);
+      coche.renderOrder = 3;
+      scene.add(coche);
+      // sombra suave bajo el coche
+      const lienzo = document.createElement('canvas'); lienzo.width = lienzo.height = 128;
+      const g2 = lienzo.getContext('2d'), grad = g2.createRadialGradient(64, 64, 6, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(0,0,0,0.85)'); grad.addColorStop(0.55, 'rgba(0,0,0,0.35)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g2.fillStyle = grad; g2.fillRect(0, 0, 128, 128);
+      const sombra = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO * 1.35, 1.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lienzo), transparent: true, depthWrite: false, fog: false }));
+      sombra.rotation.x = -Math.PI / 2; sombra.position.set(0, 0.01, -0.35); sombra.renderOrder = 2;
+      scene.add(sombra);
+      // reflejo rojo de las calaveras en el asfalto, solo de noche
+      const lienzoR = document.createElement('canvas'); lienzoR.width = lienzoR.height = 64;
+      const g3 = lienzoR.getContext('2d'), gr3 = g3.createRadialGradient(32, 32, 2, 32, 32, 32);
+      gr3.addColorStop(0, 'rgba(255,40,30,0.9)'); gr3.addColorStop(1, 'rgba(255,0,0,0)');
+      g3.fillStyle = gr3; g3.fillRect(0, 0, 64, 64);
+      const reflejo = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO * 1.5, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lienzoR), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 }));
+      reflejo.rotation.x = -Math.PI / 2; reflejo.position.set(0, 0.015, 1.2); reflejo.renderOrder = 2;
+      scene.add(reflejo);
+
+      // ---- Ráfagas de luz: estelas que pasan a los lados en cada golpe ----
+      const RN = mobile ? 48 : 80;
+      const rPos = new Float32Array(RN * 6), rCol = new Float32Array(RN * 6);
+      const rx = new Float32Array(RN), ry = new Float32Array(RN), rz = new Float32Array(RN), rl = new Float32Array(RN), rv = new Float32Array(RN), rc = new Float32Array(RN * 3);
+      for (let i = 0; i < RN; i++) rz[i] = 999;
+      const rGeo = new THREE.BufferGeometry();
+      rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+      rGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+      const rafagas = new THREE.LineSegments(rGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      rafagas.frustumCulled = false; rafagas.renderOrder = 1;
+      scene.add(rafagas);
+      let ri = 0;
+      const PALETA = [[1.0, 0.72, 0.35], [1.0, 0.3, 0.45], [0.45, 0.8, 1.0], [1.0, 0.95, 0.85]];
+      const soltarRafaga = (fuerza) => {
+        const p = PALETA[Math.floor(Math.random() * PALETA.length)];
+        const lado = Math.random() < 0.5 ? -1 : 1;
+        rx[ri] = -1.8 + lado * (4.2 + Math.random() * 3.5); ry[ri] = 0.4 + Math.random() * (2 + fuerza * 5);
+        rz[ri] = -160 - Math.random() * 60; rl[ri] = 6 + Math.random() * 12; rv[ri] = 70 + Math.random() * 60;
+        rc[ri * 3] = p[0]; rc[ri * 3 + 1] = p[1]; rc[ri * 3 + 2] = p[2];
+        ri = (ri + 1) % RN;
+      };
+
+      const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+      let dist = 0, vel = 0, noche = estado.oscuro ? 1 : 0, ultimoGolpe = 0, balanceo = 0;
+      return {
+        update(dt, t) {
+          // velocidad real, suavizada para que no brinque con cada lectura del GPS
+          vel += (estado.kmh / 3.6 - vel) * (1 - Math.exp(-dt / 0.8));
+          dist += vel * dt;
+          noche += ((estado.oscuro ? 1 : 0) - noche) * (1 - Math.exp(-dt / 1.5));
+
+          cielo.copy(DIA.cielo).lerp(NOCHE.cielo, noche);
+          tmpC.copy(cielo).lerp(new THREE.Color(0x24183a), noche * A.bass * 0.35);
+          scene.background = tmpC; scene.fog.color.copy(tmpC);
+          roadU.uOff.value = dist; roadU.uNoche.value = noche; roadU.uKick.value = A.kick;
+          roadU.uAsf.value.copy(DIA.asfalto).lerp(NOCHE.asfalto, noche);
+          roadU.uLin.value.copy(DIA.linea).lerp(NOCHE.linea, noche);
+          suelo.material.color.copy(SUELO_DIA).lerp(SUELO_NOCHE, noche);
+          roadU.uFogC.value = tmpC; bU.uFogC.value = tmpC;
+          bU.uNoche.value = noche; bU.uKick.value = A.kick; bU.uT.value = t;
+
+          for (let i = 0; i < N; i++) {
+            let z = ((bz0[i] + dist) % TRAMO) - TRAMO + 14;
+            const v = A.spec[bnd[i]] || 0;
+            suave[i] += (v - suave[i]) * (1 - Math.exp(-dt / 0.12));
+            const alto = bh[i] * (0.45 + Math.pow(suave[i], 1.4) * 1.5);
+            m4.compose(pv.set(bx[i], 0, z), q0, sv.set(bw[i], alto, bd[i]));
+            edif.setMatrixAt(i, m4);
+            banda[i] = suave[i];
+          }
+          edif.instanceMatrix.needsUpdate = true; geo.attributes.aLvl.needsUpdate = true;
+
+          if (A.kick > 0.99 && t - ultimoGolpe > 0.12) { ultimoGolpe = t; const n = 2 + Math.floor(A.energy * 4); for (let k = 0; k < n; k++) soltarRafaga(A.level); }
+          if (Math.random() < dt * (0.6 + vel * 0.05)) soltarRafaga(0.2);
+          const brillo = 0.35 + noche * 0.65;
+          for (let i = 0; i < RN; i++) {
+            if (rz[i] < 50) rz[i] += (rv[i] + vel) * dt;
+            const z = rz[i];
+            if (z > 12) { rPos.fill(0, i * 6, i * 6 + 6); rCol.fill(0, i * 6, i * 6 + 6); continue; }
+            rPos.set([rx[i], ry[i], z, rx[i], ry[i], z - rl[i]], i * 6);
+            const a = Math.min(1, (z + 220) / 60) * brillo;
+            rCol.set([rc[i * 3] * a, rc[i * 3 + 1] * a, rc[i * 3 + 2] * a, 0, 0, 0], i * 6);
+          }
+          rGeo.attributes.position.needsUpdate = true; rGeo.attributes.color.needsUpdate = true;
+
+          coche.material.map = noche > 0.5 ? texNoche : texDia;
+          // el coche vibra apenas con el bajo y se mece un poco al ir rápido
+          balanceo += dt * (0.8 + vel * 0.05);
+          coche.position.y = ALTO / 2 - 0.02 + A.kick * 0.015 + Math.sin(balanceo * 7) * Math.min(vel, 30) * 0.0004;
+          coche.position.x = Math.sin(balanceo * 0.7) * Math.min(vel, 30) * 0.002;
+          sombra.material.opacity = 0.9 - noche * 0.35;
+          reflejo.material.opacity = noche * (0.35 + A.bass * 0.25);
+
+          const I = A.input || { yaw: 0, pitch: 0 };
+          cam.position.set(Math.sin(I.yaw) * 1.5, 2.3 + I.pitch * 1.2, 6.4);
+          cam.lookAt(0, 1.3, -12);
+          renderer.render(scene, cam);
+        },
+        resize(w, h) {
+          cam.aspect = w / h;
+          cam.fov = w < h ? 70 : 50;
+          cam.updateProjectionMatrix();
+        },
+        dispose() {
+          scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+          texDia.dispose(); texNoche.dispose();
+        },
+      };
+    },
+  }];
+}

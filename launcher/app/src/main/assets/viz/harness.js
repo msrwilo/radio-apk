@@ -6,6 +6,20 @@
 import * as THREE from './vendor/three.module.min.js';
 import { buildVisualizers } from './visualizers.js';
 import { buildVisualizers2 } from './visualizers2.js';
+import { buildCarretera } from './carretera.js';
+
+// Estado del coche que manda el launcher: km/h del GPS y modo claro/oscuro
+const estado = { kmh: 0, oscuro: true };
+const hud = document.createElement('div');
+hud.style.cssText = 'position:fixed;left:0;right:0;top:6%;text-align:center;font-family:sans-serif;pointer-events:none;display:none;text-shadow:0 2px 10px rgba(0,0,0,0.35)';
+hud.innerHTML = '<div id="hudV" style="font-size:22vh;font-weight:700;line-height:1">0</div><div id="hudU" style="font-size:4.5vh;letter-spacing:0.5em;margin-top:1vh">KM/H</div>';
+document.body.appendChild(hud);
+const pintarHud = () => {
+  document.getElementById('hudV').textContent = String(Math.round(estado.kmh));
+  hud.style.color = estado.oscuro ? '#e8dcc8' : '#2b211b';
+  document.getElementById('hudU').style.color = estado.oscuro ? '#a8916f' : '#8a6c50';
+};
+window.vizEstado = (kmh, oscuro) => { estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; pintarHud(); };
 
 // ---- Audio (E0, 15 dic 2026) ----
 // El launcher manda desde Android el espectro de lo que suene (Visualizer nativo, sesion 0) con
@@ -141,7 +155,7 @@ renderer.setClearColor(0x0d0b0a, 1);
 document.body.appendChild(renderer.domElement);
 
 const A = crearAudio(THREE);
-const vizList = [...buildVisualizers(), ...buildVisualizers2()];
+const vizList = [...buildCarretera(estado), ...buildVisualizers(), ...buildVisualizers2()];
 let index = 0;
 let current = null;
 
@@ -165,6 +179,8 @@ function crearVisualizador(i) {
     console.error('Visualizador fallo: ' + def.name, e);
     current = null;
   }
+  hud.style.display = def.velocimetro ? 'block' : 'none';
+  pintarHud();
   ajustarTamano();
   console.log('Visualizador: ' + def.name + ' (' + (index + 1) + '/' + vizList.length + ')');
 }
@@ -172,7 +188,7 @@ function crearVisualizador(i) {
 window.vizSiguiente = () => crearVisualizador(index + 1);
 window.vizAnterior = () => crearVisualizador(index - 1);
 
-const inicial = vizList.findIndex(v => v.name === 'Espiral');
+const inicial = vizList.findIndex(v => v.name === 'Carretera');
 crearVisualizador(inicial >= 0 ? inicial : 0);
 window.addEventListener('resize', ajustarTamano);
 
@@ -181,6 +197,8 @@ let ultimoT = performance.now();
 function cuadro() {
   if (!animando) return;
   const ahora = performance.now();
+  const fps = vizList[index] && vizList[index].fps;
+  if (fps && ahora - ultimoT < 1000 / fps - 4) { requestAnimationFrame(cuadro); return; }
   const dt = Math.min(0.1, (ahora - ultimoT) / 1000);
   ultimoT = ahora;
   A.actualizar(dt, ahora / 1000);
