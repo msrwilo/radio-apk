@@ -248,6 +248,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         });
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
+        textoNombreViz.setOnClickListener(v -> menuVisualizador());
         mostrarVisualizador();
         if (vizPantallaCompleta) aplicarPantallaCompleta();
         findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
@@ -859,6 +860,54 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private static boolean mapaAbierto = false; // static: la actividad se recrea al abrir Maps en ventana
+
+    // ---- Ajustes del visualizador (se abren tocando su nombre) ----
+    private void guardarViz(String clave, Object valor) {
+        android.content.SharedPreferences.Editor e = getSharedPreferences("viz", MODE_PRIVATE).edit();
+        if (valor instanceof Integer) e.putInt(clave, (Integer) valor); else e.putString(clave, String.valueOf(valor));
+        e.apply();
+        enviarEstadoViz();
+    }
+
+    private void menuVisualizador() {
+        android.content.SharedPreferences a = getSharedPreferences("viz", MODE_PRIVATE);
+        final int[] tiempos = {0, 60, 180, 300, 900, -1};
+        final String[] nombresTiempo = {"Apagado", "Cada 1 min", "Cada 3 min", "Cada 5 min", "Cada 15 min", "Al azar"};
+        int auto = a.getInt("auto", 0);
+        String tiempoTxt = "Apagado";
+        for (int i = 0; i < tiempos.length; i++) if (tiempos[i] == auto) tiempoTxt = nombresTiempo[i];
+        final String[] calidades = {"auto", "alta", "media", "baja", "ahorro"};
+        final String[] nombresCalidad = {"Automática", "Alta", "Media", "Baja", "Ahorro (30 fps)"};
+        String calTxt = a.getString("quality", "auto");
+        for (int i = 0; i < calidades.length; i++) if (calidades[i].equals(calTxt)) calTxt = nombresCalidad[i];
+        final String[] items = {
+                "Elegir visualizador",
+                "Cambio automático: " + tiempoTxt,
+                "Orden: " + (a.getInt("random", 0) == 1 ? "aleatorio" : "en secuencia"),
+                "Calidad: " + calTxt};
+        new android.app.AlertDialog.Builder(this).setTitle("Visualizador").setItems(items, (d, cual) -> {
+            if (cual == 0) {
+                webVisualizador.evaluateJavascript("window.vizNombres&&window.vizNombres()", r -> {
+                    try {
+                        org.json.JSONArray arr = new org.json.JSONArray(new org.json.JSONTokener(r).nextValue().toString());
+                        final String[] n = new String[arr.length()];
+                        for (int i = 0; i < n.length; i++) n[i] = arr.getString(i);
+                        new android.app.AlertDialog.Builder(this).setTitle("Elegir visualizador")
+                                .setItems(n, (d2, i) -> webVisualizador.evaluateJavascript("window.vizIr(" + i + ")", null)).show();
+                    } catch (Exception e) { Log.w("Launcher", "Sin lista de visualizadores", e); }
+                });
+            } else if (cual == 1) {
+                new android.app.AlertDialog.Builder(this).setTitle("Cambio automático")
+                        .setItems(nombresTiempo, (d2, i) -> guardarViz("auto", tiempos[i])).show();
+            } else if (cual == 2) {
+                new android.app.AlertDialog.Builder(this).setTitle("Orden")
+                        .setItems(new String[]{"En secuencia", "Aleatorio"}, (d2, i) -> guardarViz("random", i)).show();
+            } else {
+                new android.app.AlertDialog.Builder(this).setTitle("Calidad")
+                        .setItems(nombresCalidad, (d2, i) -> guardarViz("quality", calidades[i])).show();
+            }
+        }).show();
+    }
 
     private static boolean vizPantallaCompleta = false;
 

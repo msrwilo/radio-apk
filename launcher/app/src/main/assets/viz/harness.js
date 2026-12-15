@@ -214,6 +214,8 @@ function crearVisualizador(i) {
 
 window.vizSiguiente = () => crearVisualizador(index + 1);
 window.vizAnterior = () => crearVisualizador(index - 1);
+window.vizIr = (i) => crearVisualizador(i);
+window.vizNombres = () => JSON.stringify(vizList.map(v => v.name));
 
 const inicial = vizList.findIndex(v => v.name === 'Carretera');
 crearVisualizador(inicial >= 0 ? inicial : 0);
