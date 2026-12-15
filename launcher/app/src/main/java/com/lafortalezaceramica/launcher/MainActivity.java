@@ -249,6 +249,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
         textoNombreViz.setOnClickListener(v -> menuVisualizador());
+        botonModo = findViewById(R.id.botonModo);
+        botonModo.setOnClickListener(v -> {
+            if (mapaAbierto || mapsVisible()) { mapaAbierto = false; mapaCompleto = false; cerrarMapa(); }
+            else abrirMapaEnBloque();
+            uiHandler.postDelayed(this::pintarBotonModo, 700);
+        });
+        pintarBotonModo();
         mostrarVisualizador();
         if (vizPantallaCompleta) aplicarPantallaCompleta();
         findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
@@ -672,6 +679,14 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
      * se abre a pantalla completa. Si Maps ya esta abierto en freeform, tocar el bloque
      * lo pasa a pantalla completa, como hace el original con onNavi().
      */
+    private TextView botonModo;
+
+    /** Icono del boton: muestra a donde lleva (mapa si ves el visualizador; nota si ves el mapa). */
+    private void pintarBotonModo() {
+        if (botonModo == null) return;
+        botonModo.setText(mapaAbierto || mapsVisible() ? "\u266B" : "\uD83D\uDDFA");
+    }
+
     private static boolean mapaCompleto = false;
 
     private void abrirMapaEnBloque() { abrirMapa(false, false); }
@@ -942,7 +957,14 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
-            abrirMapa(!mapaCompleto, true); // alterna entre el bloque y toda la pantalla
+            // Maps visible en el bloque: se abre la aplicacion de Maps normal (pantalla completa)
+            mapaAbierto = false; mapaCompleto = false;
+            cerrarMapa();
+            final Intent im = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
+            if (im != null) {
+                im.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                uiHandler.postDelayed(() -> { try { startActivity(im); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } pintarBotonModo(); }, 600);
+            }
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
@@ -1122,6 +1144,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         actualizarTemaAutomatico();
         aplicarTema();
         actualizador.revisar();
+        pintarBotonModo();
         uiHandler.removeCallbacks(tickTema);
         uiHandler.postDelayed(tickTema, 60000);
         if (mostrandoVisualizador) {

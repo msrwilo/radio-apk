@@ -371,6 +371,17 @@
                 android:layout_marginRight="10dp" />
 
             <TextView
+                android:id="@+id/botonModo"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:text="🗺"
+                android:textColor="#A48161"
+                android:textSize="22sp"
+                android:gravity="center"
+                android:background="#2A241F"
+                android:layout_marginRight="10dp" />
+
+            <TextView
                 android:id="@+id/botonCambiarVista"
                 android:layout_width="56dp"
                 android:layout_height="56dp"
