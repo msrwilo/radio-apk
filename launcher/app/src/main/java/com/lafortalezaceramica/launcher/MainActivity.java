@@ -385,7 +385,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (analizador != null) return;
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
         try {
-            final android.media.audiofx.Visualizer v = new android.media.audiofx.Visualizer(0);
+            final android.media.audiofx.Visualizer v = new android.media.audiofx.Visualizer(sesionDeAudio());
             v.setEnabled(false);
             int[] rango = android.media.audiofx.Visualizer.getCaptureSizeRange();
             v.setCaptureSize(Math.min(rango[1], 1024));
@@ -409,6 +409,21 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         } catch (Throwable t) {
             Log.w("Launcher", "No se pudo abrir el analizador de audio", t);
         }
+    }
+
+    // Sesion de la pista que suena (la mezcla 0 llega en silencio en esta pantalla)
+    private int sesionDeAudio() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            for (android.media.AudioPlaybackConfiguration c : am.getActivePlaybackConfigurations()) {
+                int id = (Integer) c.getClass().getMethod("getClientAudioSessionId").invoke(c);
+                Log.i("Launcher", "Sesion de audio activa: " + id);
+                if (id > 0) return id;
+            }
+        } catch (Throwable t) {
+            Log.w("Launcher", "No se pudo leer la sesion de audio", t);
+        }
+        return 0;
     }
 
     private void detenerAnalizador() {
