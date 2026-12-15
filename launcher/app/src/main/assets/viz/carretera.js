@@ -121,9 +121,9 @@ export function buildCarretera(estado) {
         const lado = i < POR_LADO ? -1 : 1;
         const k = i % POR_LADO;
         semilla[i] = Math.random();
-        bw[i] = 5 + Math.random() * 7; bd[i] = 5 + Math.random() * 6;
+        bw[i] = 5 + Math.random() * 7; bd[i] = 3.6 + Math.random() * 1.4; // fondo menor que el espacio entre edificios: nunca se traslapan (se veia parpadeo por caras encimadas)
         bx[i] = -1.8 + lado * (8 + bw[i] / 2 + Math.random() * 6);
-        bz0[i] = (k / POR_LADO) * TRAMO + Math.random() * 3;
+        bz0[i] = (k / POR_LADO) * TRAMO + Math.random() * 0.2;
         bh[i] = 7 + Math.random() * 18 * (Math.random() < 0.2 ? 1.8 : 1);
         bnd[i] = Math.floor(Math.random() * 200) + 6;
       }
