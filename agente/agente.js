@@ -16,7 +16,7 @@ import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { crearSimulado } from './proveedores/simulado.js';
 
-const VERSION = '0.1.17';
+const VERSION = '0.1.18';
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const rConfig = path.join(aqui, 'config.json');
 const rEstado = path.join(aqui, 'estado.json');

@@ -293,7 +293,7 @@ $reloj.add_Tick({
         if (Test-Path -LiteralPath $PEDIDO) {
             Move-Item -LiteralPath $PEDIDO -Destination "$PEDIDO.atendido" -Force
             Log 'Actualización pedida desde la app'; Buscar $true
-        } elseif (((Get-Date) - $script:ultimaBusqueda).TotalHours -ge 6) {
+        } elseif (((Get-Date) - $script:ultimaBusqueda).TotalMinutes -ge 30) {
             $script:ultimaBusqueda = Get-Date; Buscar $false
         }
     } catch { Log "Error del reloj: $($_.Exception.Message)" }
