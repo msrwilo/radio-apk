@@ -248,6 +248,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         });
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
+        mostrarVisualizador();
         botonTema.setOnClickListener(v -> alternarTema());
         botonTodasApps.setOnClickListener(v -> abrirVault());
         botonCerrarVault.setOnClickListener(v -> cerrarVault());
@@ -822,33 +823,25 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private boolean mapaAbierto = false;
 
     private void alternarVisualizador() {
-        if (mapaAbierto) { // el boton solo cierra el mapa y deja ver el coche
+        if (mapaAbierto) { // el boton solo cierra el mapa y deja ver el visualizador
             mapaAbierto = false;
             cerrarMapa();
-            return;
         }
-        mostrandoVisualizador = !mostrandoVisualizador;
-        if (mostrandoVisualizador) {
-            if (webVisualizador.getUrl() == null) {
-                webVisualizador.loadUrl("file:///android_asset/viz/index.html");
-            }
-            webVisualizador.onResume();
-            webVisualizador.setVisibility(View.VISIBLE);
-            iniciarAnalizador();
-            controlesVisualizador.setVisibility(View.VISIBLE);
-            panelVelocidad.setVisibility(View.GONE); // el velocimetro lo dibuja «Carretera»
-            enviarEstadoViz();
-            carroAnimado.detener();
-            carroAnimado.setVisibility(View.GONE); // si no, tapa al visualizador
-        } else {
-            webVisualizador.onPause();
-            detenerAnalizador();
-            webVisualizador.setVisibility(View.GONE);
-            controlesVisualizador.setVisibility(View.GONE);
-            carroAnimado.setVisibility(View.VISIBLE);
-            panelVelocidad.setVisibility(View.VISIBLE);
-            carroAnimado.iniciar();
+    }
+
+    // El visualizador es la unica vista del bloque del coche (el auto estatico se quito el 15 dic 2026).
+    private void mostrarVisualizador() {
+        mostrandoVisualizador = true;
+        if (webVisualizador.getUrl() == null) {
+            webVisualizador.loadUrl("file:///android_asset/viz/index.html");
         }
+        webVisualizador.onResume();
+        webVisualizador.setVisibility(View.VISIBLE);
+        controlesVisualizador.setVisibility(View.VISIBLE);
+        panelVelocidad.setVisibility(View.GONE); // el velocimetro lo dibuja «Carretera»
+        enviarEstadoViz();
+        carroAnimado.detener();
+        carroAnimado.setVisibility(View.GONE);
     }
 
     // ---- Claro de dia y oscuro de noche (amanecer y atardecer calculados con la ultima ubicacion) ----
