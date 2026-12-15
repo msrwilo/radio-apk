@@ -921,15 +921,21 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         return false;
     }
 
-    /** Pasa Maps de ventana flotante a pantalla completa con la API del equipo (como hace CarSettings). */
+    /** Pasa Maps de ventana flotante a pantalla completa: se vuelve a lanzar con modo de ventana 1 (fullscreen). */
     private boolean mapsAPantallaCompleta() {
         try {
-            Class<?> q = Class.forName("android.qf.os.QFApi");
-            q.getMethod("clearLaunchParamsForPackages", String.class).invoke(null, MAPS_PKG);
-            q.getMethod("fullscreenStartActivity", Context.class, String.class).invoke(null, this, MAPS_PKG);
+            try {
+                Class.forName("android.qf.os.QFApi").getMethod("clearLaunchParamsForPackages", String.class).invoke(null, MAPS_PKG);
+            } catch (Throwable t) { Log.w("Launcher", "clearLaunchParams", t); }
+            Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
+            if (intent == null) return false;
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            android.app.ActivityOptions op = android.app.ActivityOptions.makeBasic();
+            android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(op, 1);
+            startActivity(intent, op.toBundle());
             return true;
         } catch (Throwable t) {
-            Log.w("Launcher", "QFApi pantalla completa", t);
+            Log.w("Launcher", "Maps pantalla completa", t);
             return false;
         }
     }
