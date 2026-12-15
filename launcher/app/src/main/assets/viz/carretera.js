@@ -11,7 +11,7 @@ export function buildCarretera(estado) {
       renderer.toneMapping = THREE.NoToneMapping;
       const scene = new THREE.Scene();
       const DIA = { cielo: new THREE.Color(0x6db9f0), asfalto: new THREE.Color(0x5d636e), linea: new THREE.Color(0xffffff) };
-      const NOCHE = { cielo: new THREE.Color(0x0a0f20), asfalto: new THREE.Color(0x15171e), linea: new THREE.Color(0xb9bfd0) };
+      const NOCHE = { cielo: new THREE.Color(0x14052e), asfalto: new THREE.Color(0x120e1e), linea: new THREE.Color(0x3de8ff) };
       const cielo = new THREE.Color(), tmpC = new THREE.Color();
       scene.background = cielo;
       scene.fog = new THREE.Fog(cielo, 40, 230);
@@ -38,7 +38,9 @@ export function buildCarretera(estado) {
             vec3 c=uAsf*(0.93+0.07*h(floor(vP*vec2(6.0,3.0)+vec2(0.0,floor(uOff*3.0)))));
             float borde=step(x,3.75)*step(3.55,x);
             float centro=step(x,0.08)*step(0.55,fract(z/9.0));
-            c=mix(c,uLin,max(borde,centro));
+            c=mix(c,uLin,borde);
+            c=mix(c,mix(uLin,vec3(1.0,0.15,0.75),uNoche),centro);
+            c+=vec3(0.0,0.5,0.7)*uNoche*borde*(0.4+uKick*0.6);
             c=mix(c,uAsf*0.7,step(3.75,x));
             // luz de los faros del coche que va atrás de la cámara, solo de noche
             float faro=exp(-pow(vP.x*0.32,2.0))*exp(-pow((vP.y+6.0)*0.08,2.0));
@@ -54,7 +56,7 @@ export function buildCarretera(estado) {
       const suelo = new THREE.Mesh(new THREE.PlaneGeometry(200, LARGO), new THREE.MeshBasicMaterial({ color: 0x9fd07a }));
       suelo.rotation.x = -Math.PI / 2; suelo.position.set(0, -0.02, -LARGO / 2 + 12);
       scene.add(suelo);
-      const SUELO_DIA = new THREE.Color(0x9fd07a), SUELO_NOCHE = new THREE.Color(0x0c0d12);
+      const SUELO_DIA = new THREE.Color(0x9fd07a), SUELO_NOCHE = new THREE.Color(0x0a0614);
       scene.add(road);
 
       // ---- Edificios a los lados: alturas al ritmo de la música ----
@@ -63,32 +65,47 @@ export function buildCarretera(estado) {
       const semilla = new Float32Array(N), banda = new Float32Array(N);
       geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(semilla, 1));
       geo.setAttribute('aLvl', new THREE.InstancedBufferAttribute(banda, 1));
+      const dims = new Float32Array(N * 3);
+      geo.setAttribute('aDim', new THREE.InstancedBufferAttribute(dims, 3));
       const bU = { uNoche: { value: 0 }, uKick: { value: 0 }, uT: { value: 0 }, uFogC: { value: cielo }, uFogN: { value: 40 }, uFogF: { value: 230 } };
       const edif = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
         uniforms: bU,
-        vertexShader: `attribute float aSeed,aLvl; varying vec3 vL; varying vec3 vN; varying float vD,vS,vV;
-          void main(){ vS=aSeed; vV=aLvl; vL=position; vN=normal;
+        vertexShader: `attribute float aSeed,aLvl; attribute vec3 aDim; varying vec3 vL; varying vec3 vN; varying vec3 vM; varying float vD,vS,vV;
+          void main(){ vS=aSeed; vV=aLvl; vL=position; vN=normal; vM=position*aDim;
             vec4 w=modelMatrix*instanceMatrix*vec4(position,1.0); vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
-        fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying float vD,vS,vV;
+        fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying vec3 vM; varying float vD,vS,vV;
           float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
           void main(){
             float pi=floor(vS*5.0);
             vec3 dia=pi<1.0?vec3(0.93,0.52,0.36):pi<2.0?vec3(0.97,0.78,0.38):pi<3.0?vec3(0.30,0.66,0.70):pi<4.0?vec3(0.92,0.46,0.58):vec3(0.50,0.58,0.88);
             dia*=(0.78+0.22*abs(vN.x))*(0.9+0.1*vL.y);
-            vec3 noche=vec3(0.006,0.007,0.012);
+            vec3 noche=mix(vec3(0.03,0.015,0.07),vec3(0.015,0.03,0.09),vS);
             vec3 c=mix(dia,noche,uNoche);
             if(abs(vN.y)<0.5){
-              vec2 cel=vec2(floor(vL.z*6.0+vS*7.0),floor(vL.y*14.0));
-              vec2 fr=vec2(fract(vL.z*6.0+vS*7.0),fract(vL.y*14.0));
-              float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.3,fr.y)*step(fr.y,0.75);
-              float encendida=step(0.62-vV*0.4,h(cel+vS*53.0));
-              vec3 calida=mix(vec3(1.0,0.78,0.45),vec3(0.55,0.8,1.0),step(0.8,h(cel*1.3+vS)));
-              c=mix(c,c*0.35+vec3(0.10,0.20,0.32),ven*(1.0-uNoche));          // de día: vidrio
-              c+=calida*ven*encendida*uNoche*(0.35+vV*vV*1.3);              // de noche: ventanas
+              // las ventanas se miden en metros (u a lo largo de la cara, v de altura): no se estiran con el tamano
+              float u=abs(vN.x)>0.5?vM.z:vM.x;
+              float v=vM.y;
+              vec2 cel=vec2(floor(u/2.4+vS*9.0),floor(v/3.2));
+              vec2 fr=vec2(fract(u/2.4+vS*9.0),fract(v/3.2));
+              float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.22,fr.y)*step(fr.y,0.78);
+              float hh=h(cel+vS*53.0);
+              float encendida=step(0.55-vV*0.35,hh);
+              float pc=h(cel*1.7+vS*11.0);
+              vec3 neon=pc<0.3?vec3(0.1,0.95,1.0):pc<0.55?vec3(1.0,0.1,0.7):pc<0.75?vec3(0.7,0.35,1.0):vec3(1.0,0.7,0.2);
+              c=mix(c,c*0.35+vec3(0.10,0.20,0.32),ven*(1.0-uNoche));          // de dia: vidrio
+              c+=neon*ven*encendida*uNoche*(0.6+vV*vV*1.8+uKick*0.3);       // de noche: ventanas de neon
+              // franjas de neon horizontales (carteles) en algunos pisos
+              float banda=step(0.82,h(vec2(floor(v/9.0),vS*40.0)))*step(fract(v/9.0),0.07);
+              vec3 nb=vS<0.5?vec3(1.0,0.1,0.7):vec3(0.1,0.9,1.0);
+              c+=nb*banda*uNoche*(1.2+vV*1.5);
+              // aristas verticales de neon en las esquinas
+              float ar=step(0.4,abs(vL.x))*step(0.4,abs(vL.z));
+              c+=mix(vec3(0.1,0.9,1.0),vec3(1.0,0.1,0.7),vS)*ar*uNoche*(0.5+vV);
               // borde de arriba que se enciende con el nivel
               float tope=smoothstep(0.93,1.0,vL.y);
               vec3 acento=mix(vec3(0.95,0.55,0.25),vec3(1.0,0.35,0.55),vS);
-              c=mix(c,acento,tope*(0.25+vV*0.9+uKick*0.4)*mix(0.6,1.0,uNoche));
+              vec3 acentoN=mix(vec3(0.1,0.95,1.0),vec3(1.0,0.1,0.75),step(0.5,vS));
+              c=mix(c,mix(acento,acentoN,uNoche),tope*(0.25+vV*0.9+uKick*0.4)*mix(0.6,1.0,uNoche));
             }
             float f=smoothstep(uFogN,uFogF,vD);
             gl_FragColor=vec4(mix(c,uFogC,f),1.0);
@@ -148,7 +165,7 @@ export function buildCarretera(estado) {
       rafagas.frustumCulled = false; rafagas.renderOrder = 1;
       scene.add(rafagas);
       let ri = 0;
-      const PALETA = [[1.0, 0.72, 0.35], [1.0, 0.3, 0.45], [0.45, 0.8, 1.0], [1.0, 0.95, 0.85]];
+      const PALETA = [[1.0, 0.1, 0.7], [0.1, 0.9, 1.0], [0.65, 0.3, 1.0], [1.0, 0.75, 0.25]];
       const soltarRafaga = (fuerza) => {
         const p = PALETA[Math.floor(Math.random() * PALETA.length)];
         const lado = Math.random() < 0.5 ? -1 : 1;
@@ -181,7 +198,7 @@ export function buildCarretera(estado) {
           noche += ((estado.oscuro ? 1 : 0) - noche) * (1 - Math.exp(-dt / 1.5));
 
           cielo.copy(DIA.cielo).lerp(NOCHE.cielo, noche);
-          tmpC.copy(cielo).lerp(new THREE.Color(0x24183a), noche * A.bass * 0.35);
+          tmpC.copy(cielo).lerp(new THREE.Color(0x6a0f7a), noche * A.bass * 0.4);
           scene.background = tmpC; scene.fog.color.copy(tmpC);
           roadU.uOff.value = dist; roadU.uNoche.value = noche; roadU.uKick.value = A.kick;
           roadU.uAsf.value.copy(DIA.asfalto).lerp(NOCHE.asfalto, noche);
@@ -198,9 +215,10 @@ export function buildCarretera(estado) {
             const dz = Math.min(z, 0);
             m4.compose(pv.set(bx[i] + curva * dz * dz, 0, z), q0, sv.set(bw[i], alto, bd[i]));
             edif.setMatrixAt(i, m4);
+            dims[i * 3] = bw[i]; dims[i * 3 + 1] = alto; dims[i * 3 + 2] = bd[i];
             banda[i] = suave[i];
           }
-          edif.instanceMatrix.needsUpdate = true; geo.attributes.aLvl.needsUpdate = true;
+          edif.instanceMatrix.needsUpdate = true; geo.attributes.aLvl.needsUpdate = true; geo.attributes.aDim.needsUpdate = true;
 
           if (A.kick > 0.99 && t - ultimoGolpe > 0.12) { ultimoGolpe = t; const n = 2 + Math.floor(A.energy * 4); for (let k = 0; k < n; k++) soltarRafaga(A.level); }
           if (Math.random() < dt * (0.6 + vel * 0.05)) soltarRafaga(0.2);
