@@ -957,14 +957,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
-            // Maps visible en el bloque: se abre la aplicacion de Maps normal (pantalla completa)
-            mapaAbierto = false; mapaCompleto = false;
-            cerrarMapa();
-            final Intent im = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
-            if (im != null) {
-                im.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                uiHandler.postDelayed(() -> { try { startActivity(im); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } pintarBotonModo(); }, 600);
-            }
+            // La ROM deja Maps como ventana flotante del tamano del bloque y no permite ampliarla desde aqui.
+            Toast.makeText(this, "Maps no se puede ampliar en esta unidad", Toast.LENGTH_SHORT).show();
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
