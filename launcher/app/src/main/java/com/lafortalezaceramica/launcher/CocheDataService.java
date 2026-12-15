@@ -123,7 +123,7 @@ public class CocheDataService extends Service {
     private final float[] gravedad = new float[3];
     private boolean hayGravedad = false;
     private float giroSuave = 0f;
-    private long ultimoEnvioGiroMs = 0;
+    private long ultimoEnvioGiroMs = 0, ultimoLogGiroMs = 0;
     private final android.hardware.SensorEventListener sensores = new android.hardware.SensorEventListener() {
         @Override
         public void onSensorChanged(android.hardware.SensorEvent e) {
@@ -144,7 +144,7 @@ public class CocheDataService extends Service {
             if (ahora - ultimoEnvioGiroMs >= 60) {
                 ultimoEnvioGiroMs = ahora;
                 final float g = giroSuave;
-                if (ahora % 2000 < 70) Log.i("CocheData", "Giroscopio giro=" + g + " gradosPorSeg, " + ultimaVelocidad + " km/h");
+                if (ahora - ultimoLogGiroMs > 2000) { ultimoLogGiroMs = ahora; Log.i("CocheData", "Giroscopio giro=" + g + " gradosPorSeg, " + ultimaVelocidad + " km/h, gravedad=" + gravedad[0] + "," + gravedad[1] + "," + gravedad[2]); }
                 uiHandler.post(() -> { for (Listener x : listeners) x.onGiro(g); });
             }
         }
