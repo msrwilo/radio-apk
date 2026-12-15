@@ -324,7 +324,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         long espera = 0;
         if (mapaAbierto) { // primero se oculta el mapa
-            mapaAbierto = false;
+            mapaAbierto = false; mapaCompleto = false;
             cerrarMapa();
             espera = 350;
         }
@@ -672,7 +672,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
      * se abre a pantalla completa. Si Maps ya esta abierto en freeform, tocar el bloque
      * lo pasa a pantalla completa, como hace el original con onNavi().
      */
-    private void abrirMapaEnBloque() {
+    private static boolean mapaCompleto = false;
+
+    private void abrirMapaEnBloque() { abrirMapa(false); }
+
+    /** completo: la ventana de Maps ocupa todo lo de debajo de la barra; si no, solo el bloque del coche. */
+    private void abrirMapa(boolean completo) {
+        mapaCompleto = completo;
         PackageManager pm = getPackageManager();
         Intent intent = pm.getLaunchIntentForPackage(MAPS_PKG);
         if (intent == null) {
@@ -684,8 +690,15 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             android.app.ActivityOptions opciones = android.app.ActivityOptions.makeBasic();
             int[] pos = new int[2];
             bloqueCoche.getLocationOnScreen(pos);
-            opciones.setLaunchBounds(new android.graphics.Rect(
-                    pos[0], pos[1], pos[0] + bloqueCoche.getWidth(), pos[1] + bloqueCoche.getHeight()));
+            if (completo) {
+                int[] arriba = new int[2];
+                findViewById(R.id.contenedorPrincipal).getLocationOnScreen(arriba);
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                opciones.setLaunchBounds(new android.graphics.Rect(0, arriba[1], dm.widthPixels, dm.heightPixels));
+            } else {
+                opciones.setLaunchBounds(new android.graphics.Rect(
+                        pos[0], pos[1], pos[0] + bloqueCoche.getWidth(), pos[1] + bloqueCoche.getHeight()));
+            }
             // WINDOWING_MODE_FREEFORM = 5; setLaunchWindowingMode es API oculta.
             android.app.ActivityOptions.class
                     .getMethod("setLaunchWindowingMode", int.class).invoke(opciones, 5);
@@ -921,38 +934,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         return false;
     }
 
-    /** Pasa Maps de ventana flotante a pantalla completa: se vuelve a lanzar con modo de ventana 1 (fullscreen). */
-    private boolean mapsAPantallaCompleta() {
-        try {
-            try {
-                Class.forName("android.qf.os.QFApi").getMethod("clearLaunchParamsForPackages", String.class).invoke(null, MAPS_PKG);
-            } catch (Throwable t) { Log.w("Launcher", "clearLaunchParams", t); }
-            Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
-            if (intent == null) return false;
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            android.app.ActivityOptions op = android.app.ActivityOptions.makeBasic();
-            android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(op, 1);
-            cerrarMapa(); // oculta la ventana flotante antes de relanzar
-            final android.os.Bundle ob = op.toBundle();
-            uiHandler.postDelayed(() -> { try { startActivity(intent, ob); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } }, 400);
-            return true;
-        } catch (Throwable t) {
-            Log.w("Launcher", "Maps pantalla completa", t);
-            return false;
-        }
-    }
-
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
-            mapaAbierto = false;
-            if (!mapsAPantallaCompleta()) {
-                Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
-                if (intent != null) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                    cerrarMapa();
-                    uiHandler.postDelayed(() -> { try { startActivity(intent); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } }, 350);
-                }
-            }
+            abrirMapa(!mapaCompleto); // alterna entre el bloque y toda la pantalla
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
