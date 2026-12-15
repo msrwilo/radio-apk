@@ -155,7 +155,10 @@ renderer.setClearColor(0x0d0b0a, 1);
 document.body.appendChild(renderer.domElement);
 
 const A = crearAudio(THREE);
-const vizList = [...buildCarretera(estado), ...buildVisualizers(), ...buildVisualizers2()];
+// E4 (15 dic 2026): solo los que eligió Wilo, en este orden
+const ELEGIDOS = ['Carretera', 'Planetitas', 'Ballenas de luz', 'Túnel', 'Barro vivo', 'Espiral', 'Reacción', 'Remolino', 'Julia', 'Ciudad'];
+const todos = [...buildCarretera(estado), ...buildVisualizers(), ...buildVisualizers2()];
+const vizList = ELEGIDOS.map(n => todos.find(v => v.name === n)).filter(Boolean);
 let index = 0;
 let current = null;
 
@@ -174,6 +177,7 @@ function crearVisualizador(i) {
   index = (i + vizList.length) % vizList.length;
   const def = vizList[index];
   try {
+    renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1;
     current = { maxDpr: def.maxDpr || 1, inst: def.create({ THREE, renderer, A, mobile: true }) };
   } catch (e) {
     console.error('Visualizador fallo: ' + def.name, e);
