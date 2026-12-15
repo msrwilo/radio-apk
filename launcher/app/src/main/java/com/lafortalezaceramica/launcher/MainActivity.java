@@ -708,6 +708,17 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             icono.setOnLongClickListener(v -> { menuDock(posicion, info); return true; });
             dockFavoritos.addView(icono);
         }
+        if (favoritos.size() < MAX_DOCK) {
+            TextView mas = new TextView(this);
+            mas.setText("+");
+            mas.setTextSize(30);
+            mas.setGravity(android.view.Gravity.CENTER);
+            mas.setTextColor((modoOscuro ? PALETA_OSCURA : PALETA_CLARA)[3]);
+            mas.setBackgroundColor((modoOscuro ? PALETA_OSCURA : PALETA_CLARA)[5]);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(64, 64);
+            dockFavoritos.addView(mas, lp);
+            mas.setOnClickListener(v -> elegirApp("Agregar al dock", this::agregarAlDock));
+        }
     }
 
     private void menuDock(int posicion, AppInfo info) {
@@ -945,6 +956,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonTodasApps.setBackgroundColor(acento);
         carroAnimado.setModoOscuro(modoOscuro);
         textoTitulo.setTextColor(textoPrincipal);
+        if (todasLasApps != null && !todasLasApps.isEmpty()) pintarDock();
         textoArtista.setTextColor(acento);
         if (adaptadorApps != null) {
             adaptadorApps.colorTexto = textoPrincipal;
