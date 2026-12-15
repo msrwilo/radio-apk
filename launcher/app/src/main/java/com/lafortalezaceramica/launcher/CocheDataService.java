@@ -126,13 +126,25 @@ public class CocheDataService extends Service {
     private volatile float volante = 0f;
     private volatile int rpm = 0;
     private volatile long ultimoVolanteMs = 0;
-    private int contadorVolante = 0, contadorRpm = 0;
+    private int contadorVolante = 0, contadorRpm = 0, contadorCrudo = 0, contadorPaquetes = 0;
     private CanbusFeatureClient canbusClient;
     private TorqueClient torqueClient;
 
     private final CanbusCallback canbusCallback = new CanbusCallback() {
         @Override
+        public void onGetSrcData(byte[] d) {
+            if (++contadorCrudo % 20 == 1) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; d != null && i < Math.min(d.length, 24); i++) sb.append(String.format("%02x ", d[i]));
+                Log.i("CocheData", "Trama cruda (" + (d == null ? 0 : d.length) + "): " + sb);
+            }
+        }
+
+        @Override
         public void onGetPackedData(byte[] data) {
+            if (++contadorPaquetes % 20 == 1 && data != null && data.length > 2) {
+                Log.i("CocheData", "Paquete tipo " + data[1] + " de " + data.length + " bytes");
+            }
             if (data == null || data.length < 10) return;
             if (data[0] == (byte) 0x98 && data[1] == 6) { // SwcAngle: angulo del volante
                 int ang = (data[3] & 0xFF) | ((data[4] & 0x7F) << 8);
@@ -167,6 +179,8 @@ public class CocheDataService extends Service {
             try {
                 canbusClient.initCanbusSdkConfig((byte) 0, "QFApp", "832ded976b28e7ee81a688a4f4095331");
                 canbusClient.addCarbodyStateCallBack(canbusCallback);
+                try { canbusClient.addCanbusRawDataCallBack(canbusCallback); } catch (Exception e) { Log.w("CocheData", "Sin tramas crudas", e); }
+                try { for (byte q : new byte[]{1, 2, 3, 32}) canbusClient.queryCanbusData(q); } catch (Exception e) { Log.w("CocheData", "Sin consulta", e); }
                 try { canbusClient.addSwcAngleCallBack(canbusCallback); } catch (Exception e) { Log.w("CocheData", "Sin angulo del volante", e); }
                 ultimoEstadoCan = "Conectado al coche";
                 uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));

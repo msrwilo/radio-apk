@@ -26,11 +26,15 @@ public abstract class CanbusCallback extends Binder implements IInterface {
 
     public abstract void onGetPackedData(byte[] data);
 
+    /** Tramas crudas del canbox que no son del formato 0x98 (solo diagnostico). */
+    public void onGetSrcData(byte[] data) { }
+
     @Override
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
         if (code == 1) {
             data.enforceInterface(DESCRIPTOR);
-            data.createByteArray();
+            byte[] crudo = data.createByteArray();
+            onGetSrcData(crudo);
             if (reply != null) reply.writeNoException();
             return true;
         }
