@@ -414,50 +414,21 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     }
 
-    // Servidor local: la radio manda aqui su espectro (127.0.0.1:8765) porque el sistema no deja capturar el audio
-    private java.net.ServerSocket servidorAudio;
+    // La radio manda su espectro por broadcast (el sistema no deja capturar el audio desde aqui)
+    private android.content.BroadcastReceiver receptorEspectro;
 
     private void iniciarServidorAudio() {
-        if (servidorAudio != null) return;
-        new Thread(() -> {
-            try {
-                servidorAudio = new java.net.ServerSocket(8765, 4, java.net.InetAddress.getByName("127.0.0.1"));
-                while (!servidorAudio.isClosed()) {
-                    try (java.net.Socket s = servidorAudio.accept()) {
-                        s.setSoTimeout(2000);
-                        java.io.InputStream in = s.getInputStream();
-                        java.io.ByteArrayOutputStream cab = new java.io.ByteArrayOutputStream();
-                        int b, ultimos = 0;
-                        while ((b = in.read()) >= 0) {
-                            cab.write(b);
-                            ultimos = (ultimos << 8 | b) & 0xFFFFFFFF;
-                            if (ultimos == 0x0D0A0D0A) break;
-                        }
-                        String h = cab.toString("ISO-8859-1");
-                        int largo = 0;
-                        for (String l : h.split("\r\n")) {
-                            if (l.toLowerCase().startsWith("content-length:")) largo = Integer.parseInt(l.substring(15).trim());
-                        }
-                        byte[] cuerpo = new byte[Math.min(largo, 4096)];
-                        int leidos = 0;
-                        while (leidos < cuerpo.length) {
-                            int r = in.read(cuerpo, leidos, cuerpo.length - leidos);
-                            if (r < 0) break;
-                            leidos += r;
-                        }
-                        s.getOutputStream().write("HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n".getBytes());
-                        final String[] partes = new String(cuerpo, 0, leidos, "ISO-8859-1").split("\\|");
-                        if (partes.length == 2 && mostrandoVisualizador) {
-                            uiHandler.post(() -> webVisualizador.evaluateJavascript("window.audioMags&&window.audioMags('" + partes[1] + "'," + partes[0] + ")", null));
-                        }
-                    } catch (java.io.IOException | RuntimeException ignored) {
-                    }
-                }
-            } catch (Throwable t) {
-                Log.w("Launcher", "Servidor de audio no disponible", t);
-                servidorAudio = null;
+        if (receptorEspectro != null) return;
+        receptorEspectro = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                if (!mostrandoVisualizador) return;
+                String m = i.getStringExtra("mags");
+                if (m == null || m.isEmpty()) return;
+                webVisualizador.evaluateJavascript("window.audioMags&&window.audioMags('" + m + "'," + i.getIntExtra("sr", 44100) + ")", null);
             }
-        }, "audio-radio").start();
+        };
+        registerReceiver(receptorEspectro, new android.content.IntentFilter("com.lafortalezaceramica.ESPECTRO"));
     }
 
     // Sesion de la pista que suena (la mezcla 0 llega en silencio en esta pantalla)
