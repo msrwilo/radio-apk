@@ -249,6 +249,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         });
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
+        findViewById(R.id.botonSalirCompleto).setOnClickListener(v -> { if (vizPantallaCompleta) { vizPantallaCompleta = false; aplicarPantallaCompleta(); } });
         textoNombreViz.setOnClickListener(v -> menuVisualizador());
         botonModo = findViewById(R.id.botonModo);
         botonModo.setOnClickListener(v -> {
@@ -990,6 +991,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void aplicarPantallaCompleta() {
+        findViewById(R.id.botonSalirCompleto).setVisibility(vizPantallaCompleta ? View.VISIBLE : View.GONE);
         webVisualizador.evaluateJavascript("window.vizSetInteractivo&&window.vizSetInteractivo(" + vizPantallaCompleta + ")", null);
         int v = vizPantallaCompleta ? View.GONE : View.VISIBLE;
         findViewById(R.id.columnaDerecha).setVisibility(v);

@@ -10,7 +10,7 @@ export function buildCarretera(estado) {
     name: 'Carretera', fps: 30, velocimetro: true, create({ THREE, renderer, A, mobile }) {
       renderer.toneMapping = THREE.NoToneMapping;
       const scene = new THREE.Scene();
-      const DIA = { cielo: new THREE.Color(0xd9e3ee), asfalto: new THREE.Color(0x8d939c), linea: new THREE.Color(0xf4f4f0) };
+      const DIA = { cielo: new THREE.Color(0x6db9f0), asfalto: new THREE.Color(0x5d636e), linea: new THREE.Color(0xffffff) };
       const NOCHE = { cielo: new THREE.Color(0x0a0f20), asfalto: new THREE.Color(0x15171e), linea: new THREE.Color(0xb9bfd0) };
       const cielo = new THREE.Color(), tmpC = new THREE.Color();
       scene.background = cielo;
@@ -51,10 +51,10 @@ export function buildCarretera(estado) {
       road.rotation.x = -Math.PI / 2;
       road.position.set(-1.8, 0, -LARGO / 2 + 12);
       // banquetas y suelo a los lados
-      const suelo = new THREE.Mesh(new THREE.PlaneGeometry(200, LARGO), new THREE.MeshBasicMaterial({ color: 0xc9c6c0 }));
+      const suelo = new THREE.Mesh(new THREE.PlaneGeometry(200, LARGO), new THREE.MeshBasicMaterial({ color: 0x9fd07a }));
       suelo.rotation.x = -Math.PI / 2; suelo.position.set(0, -0.02, -LARGO / 2 + 12);
       scene.add(suelo);
-      const SUELO_DIA = new THREE.Color(0xc9c6c0), SUELO_NOCHE = new THREE.Color(0x0c0d12);
+      const SUELO_DIA = new THREE.Color(0x9fd07a), SUELO_NOCHE = new THREE.Color(0x0c0d12);
       scene.add(road);
 
       // ---- Edificios a los lados: alturas al ritmo de la música ----
@@ -72,7 +72,9 @@ export function buildCarretera(estado) {
         fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying float vD,vS,vV;
           float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
           void main(){
-            vec3 dia=mix(vec3(0.42,0.38,0.33),vec3(0.30,0.35,0.42),vS)*(0.82+0.18*abs(vN.x));
+            float pi=floor(vS*5.0);
+            vec3 dia=pi<1.0?vec3(0.93,0.52,0.36):pi<2.0?vec3(0.97,0.78,0.38):pi<3.0?vec3(0.30,0.66,0.70):pi<4.0?vec3(0.92,0.46,0.58):vec3(0.50,0.58,0.88);
+            dia*=(0.78+0.22*abs(vN.x))*(0.9+0.1*vL.y);
             vec3 noche=vec3(0.006,0.007,0.012);
             vec3 c=mix(dia,noche,uNoche);
             if(abs(vN.y)<0.5){
@@ -81,7 +83,7 @@ export function buildCarretera(estado) {
               float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.3,fr.y)*step(fr.y,0.75);
               float encendida=step(0.62-vV*0.4,h(cel+vS*53.0));
               vec3 calida=mix(vec3(1.0,0.78,0.45),vec3(0.55,0.8,1.0),step(0.8,h(cel*1.3+vS)));
-              c=mix(c,c*0.45+vec3(0.02,0.035,0.06),ven*(1.0-uNoche));          // de día: vidrio
+              c=mix(c,c*0.35+vec3(0.10,0.20,0.32),ven*(1.0-uNoche));          // de día: vidrio
               c+=calida*ven*encendida*uNoche*(0.35+vV*vV*1.3);              // de noche: ventanas
               // borde de arriba que se enciende con el nivel
               float tope=smoothstep(0.93,1.0,vL.y);
@@ -158,12 +160,13 @@ export function buildCarretera(estado) {
 
       const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
       let curva = 0, giro = 0;
+      const VISUAL = 2.6; // la escena corre mas rapido que la real para que se note el cambio de velocidad
       let dist = 0, vel = 0, noche = estado.oscuro ? 1 : 0, ultimoGolpe = 0, balanceo = 0;
       return {
         update(dt, t) {
           // velocidad real, suavizada para que no brinque con cada lectura del GPS
-          vel += (estado.kmh / 3.6 - vel) * (1 - Math.exp(-dt / 0.8));
-          dist += vel * dt;
+          vel += (estado.kmh / 3.6 - vel) * (1 - Math.exp(-dt / 0.5));
+          dist += vel * VISUAL * dt;
           // curva: el volante del CAN si llega (instantaneo, sirve despacio); si no, el rumbo del GPS
           let objetivo;
           if (estado.volante !== null) {
@@ -203,7 +206,7 @@ export function buildCarretera(estado) {
           if (Math.random() < dt * (0.6 + vel * 0.05)) soltarRafaga(0.2);
           const brillo = 0.35 + noche * 0.65;
           for (let i = 0; i < RN; i++) {
-            if (rz[i] < 50) rz[i] += (rv[i] + vel) * dt;
+            if (rz[i] < 50) rz[i] += (rv[i] + vel * VISUAL) * dt;
             const z = rz[i];
             if (z > 12) { rPos.fill(0, i * 6, i * 6 + 6); rCol.fill(0, i * 6, i * 6 + 6); continue; }
             const d1 = Math.min(z, 0), d2 = Math.min(z - rl[i], 0);
