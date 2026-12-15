@@ -93,14 +93,14 @@ export function buildCarretera(estado) {
               float pc=h(cel*1.7+vS*11.0);
               vec3 neon=pc<0.3?vec3(0.1,0.95,1.0):pc<0.55?vec3(1.0,0.1,0.7):pc<0.75?vec3(0.7,0.35,1.0):vec3(1.0,0.7,0.2);
               c=mix(c,c*0.35+vec3(0.10,0.20,0.32),ven*(1.0-uNoche));          // de dia: vidrio
-              c+=neon*ven*encendida*uNoche*(0.6+vV*vV*1.8+uKick*0.3);       // de noche: ventanas de neon
+              c+=neon*ven*encendida*uNoche*(0.32+vV*vV*0.8+uKick*0.12);       // de noche: ventanas de neon
               // franjas de neon horizontales (carteles) en algunos pisos
               float banda=step(0.82,h(vec2(floor(v/9.0),vS*40.0)))*step(fract(v/9.0),0.07);
               vec3 nb=vS<0.5?vec3(1.0,0.1,0.7):vec3(0.1,0.9,1.0);
-              c+=nb*banda*uNoche*(1.2+vV*1.5);
+              c+=nb*banda*uNoche*(0.8+vV*0.7);
               // aristas verticales de neon en las esquinas
               float ar=step(0.4,abs(vL.x))*step(0.4,abs(vL.z));
-              c+=mix(vec3(0.1,0.9,1.0),vec3(1.0,0.1,0.7),vS)*ar*uNoche*(0.5+vV);
+              c+=mix(vec3(0.1,0.9,1.0),vec3(1.0,0.1,0.7),vS)*ar*uNoche*(0.35+vV*0.45);
               // borde de arriba que se enciende con el nivel
               float tope=smoothstep(0.93,1.0,vL.y);
               vec3 acento=mix(vec3(0.95,0.55,0.25),vec3(1.0,0.35,0.55),vS);
