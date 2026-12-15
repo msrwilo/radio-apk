@@ -208,7 +208,12 @@ public class CocheDataService extends Service {
                     boolean conectado = torqueClient.isConnectedToECU();
                     Log.i(TAG, "Torque conectadoECU=" + conectado);
                     if (conectado) {
-                        double[] valores = torqueClient.getPIDValuesAsDouble(new String[]{"0x0105"});
+                        double[] valores = null;
+                        for (String id : new String[]{"05", "0x05", "0x0105", "0105"}) {
+                            double[] v = torqueClient.getPIDValuesAsDouble(new String[]{id});
+                            Log.i(TAG, "Torque PID " + id + "=" + (v == null ? "null" : java.util.Arrays.toString(v)));
+                            if (v != null && v.length >= 1 && v[0] > 0) { valores = v; break; }
+                        }
                         Log.i(TAG, "Torque PID 0x0105=" + (valores == null ? "null" : java.util.Arrays.toString(valores)));
                         if (valores != null && valores.length >= 1 && valores[0] > 0) {
                             final float temp = (float) valores[0];
