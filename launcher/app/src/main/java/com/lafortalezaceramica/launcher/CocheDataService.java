@@ -110,7 +110,16 @@ public class CocheDataService extends Service {
     };
 
     /** Idempotente: se vuelve a llamar cuando el usuario concede el permiso de ubicacion. */
+    /** Reintenta cada 10 s hasta que el GPS quede activo (el permiso puede llegar despues de arrancar el servicio). */
+    private final Runnable reintentoGps = new Runnable() {
+        @Override
+        public void run() {
+            iniciarGps();
+        }
+    };
+
     private void iniciarGps() {
+        if (!gpsActivo) { uiHandler.removeCallbacks(reintentoGps); uiHandler.postDelayed(reintentoGps, 10000); }
         if (gpsActivo) return;
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) return;
