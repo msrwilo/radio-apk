@@ -256,6 +256,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             abrirApp(apps.get(position));
             cerrarVault();
         });
+        gridApps.setOnItemLongClickListener((parent, view, position, id) -> { agregarAlDock(apps.get(position)); return true; });
 
         uiHandler.post(actualizarReloj);
         iniciarMedia();
@@ -639,16 +640,99 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     }
 
+    // ---- Dock editable (E6): se guarda en preferencias; apretado largo cambia, mueve o quita ----
+    private static final int MAX_DOCK = 8;
+    private List<AppInfo> todasLasApps = new ArrayList<>();
+    private final List<String> favoritos = new ArrayList<>(); // ComponentName.flattenToString
+
+    private AppInfo appPorClave(String clave) {
+        for (AppInfo a : todasLasApps) if (a.component.flattenToString().equals(clave)) return a;
+        return null;
+    }
+
+    private void cargarFavoritos() {
+        favoritos.clear();
+        android.content.SharedPreferences pref = getSharedPreferences("dock", MODE_PRIVATE);
+        String guardado = pref.getString("lista", null);
+        if (guardado != null) {
+            for (String c : guardado.split("\\|")) if (!c.isEmpty() && appPorClave(c) != null) favoritos.add(c);
+        } else {
+            for (int i = 0; i < Math.min(FAVORITOS_EN_DOCK, todasLasApps.size()); i++) {
+                favoritos.add(todasLasApps.get(i).component.flattenToString());
+            }
+            guardarFavoritos();
+        }
+    }
+
+    private void guardarFavoritos() {
+        getSharedPreferences("dock", MODE_PRIVATE).edit().putString("lista", android.text.TextUtils.join("|", favoritos)).apply();
+    }
+
     private void construirDock(List<AppInfo> apps) {
+        todasLasApps = apps;
+        cargarFavoritos();
+        pintarDock();
+    }
+
+    private void pintarDock() {
         dockFavoritos.removeAllViews();
-        int cuantos = Math.min(FAVORITOS_EN_DOCK, apps.size());
-        for (int i = 0; i < cuantos; i++) {
-            AppInfo info = apps.get(i);
+        for (int i = 0; i < favoritos.size(); i++) {
+            AppInfo info = appPorClave(favoritos.get(i));
+            if (info == null) continue;
+            final int posicion = i;
             ImageView icono = (ImageView) getLayoutInflater().inflate(R.layout.item_dock_icon, dockFavoritos, false);
             icono.setImageDrawable(info.icon);
             icono.setOnClickListener(v -> abrirApp(info));
+            icono.setOnLongClickListener(v -> { menuDock(posicion, info); return true; });
             dockFavoritos.addView(icono);
         }
+    }
+
+    private void menuDock(int posicion, AppInfo info) {
+        java.util.List<String> op = new ArrayList<>();
+        if (posicion > 0) op.add("Mover a la izquierda");
+        if (posicion < favoritos.size() - 1) op.add("Mover a la derecha");
+        op.add("Cambiar por otra app");
+        op.add("Quitar del dock");
+        new android.app.AlertDialog.Builder(this).setTitle(info.label)
+                .setItems(op.toArray(new String[0]), (d, cual) -> {
+                    String t = op.get(cual);
+                    if (t.startsWith("Mover a la izq")) java.util.Collections.swap(favoritos, posicion, posicion - 1);
+                    else if (t.startsWith("Mover a la der")) java.util.Collections.swap(favoritos, posicion, posicion + 1);
+                    else if (t.startsWith("Quitar")) favoritos.remove(posicion);
+                    else { elegirApp("Poner en su lugar", a -> { favoritos.set(posicion, a.component.flattenToString()); guardarFavoritos(); pintarDock(); }); return; }
+                    guardarFavoritos();
+                    pintarDock();
+                }).show();
+    }
+
+    private interface AlElegir { void app(AppInfo a); }
+
+    private void elegirApp(String titulo, AlElegir alElegir) {
+        String[] nombres = new String[todasLasApps.size()];
+        for (int i = 0; i < nombres.length; i++) nombres[i] = todasLasApps.get(i).label;
+        new android.app.AlertDialog.Builder(this).setTitle(titulo)
+                .setItems(nombres, (d, cual) -> alElegir.app(todasLasApps.get(cual))).show();
+    }
+
+    /** Desde la boveda: apretado largo sobre una app la agrega al dock (si esta lleno, pregunta cual reemplazar). */
+    private void agregarAlDock(AppInfo info) {
+        String clave = info.component.flattenToString();
+        if (favoritos.contains(clave)) {
+            Toast.makeText(this, info.label + " ya esta en el dock", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (favoritos.size() < MAX_DOCK) {
+            favoritos.add(clave);
+            guardarFavoritos();
+            pintarDock();
+            Toast.makeText(this, info.label + " agregada al dock", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] nombres = new String[favoritos.size()];
+        for (int i = 0; i < nombres.length; i++) { AppInfo a = appPorClave(favoritos.get(i)); nombres[i] = a == null ? "?" : a.label; }
+        new android.app.AlertDialog.Builder(this).setTitle("El dock esta lleno. ¿A cuál reemplazo?")
+                .setItems(nombres, (d, cual) -> { favoritos.set(cual, clave); guardarFavoritos(); pintarDock(); }).show();
     }
 
     private void abrirVault() {
