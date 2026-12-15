@@ -120,6 +120,18 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private int ultimaKmh = 0;
     private float ultimoGiro = 0f;
 
+    private float ultimoVolante = 0f;
+    private int ultimoRpm = 0;
+    private long volanteMs = 0;
+
+    @Override
+    public void onCan(float volante, int rpm) {
+        ultimoVolante = volante;
+        ultimoRpm = rpm;
+        volanteMs = android.os.SystemClock.elapsedRealtime();
+        enviarEstadoViz();
+    }
+
     @Override
     public void onGiro(float gradosPorSeg) {
         ultimoGiro = gradosPorSeg;
@@ -131,7 +143,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (!mostrandoVisualizador || webVisualizador == null) return;
         android.content.SharedPreferences a = getSharedPreferences("viz", MODE_PRIVATE);
         String q = a.getString("quality", "auto").replaceAll("[^a-z]", "");
-        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + "," + ultimoGiro + ");"
+        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + "," + ultimoGiro + "," + (android.os.SystemClock.elapsedRealtime() - volanteMs < 3000 ? ultimoVolante : "null") + "," + ultimoRpm + ");"
                 + "window.vizAjustes&&window.vizAjustes(" + a.getInt("auto", 0) + "," + a.getInt("random", 0) + ",'" + q + "')", null);
     }
 

@@ -164,10 +164,16 @@ export function buildCarretera(estado) {
           // velocidad real, suavizada para que no brinque con cada lectura del GPS
           vel += (estado.kmh / 3.6 - vel) * (1 - Math.exp(-dt / 0.8));
           dist += vel * dt;
-          // giro real (rumbo del GPS): curvatura del camino = giro / velocidad; se suaviza y se limita
-          giro += ((estado.giro || 0) - giro) * (1 - Math.exp(-dt / 0.6));
-          const k = vel > 2 ? (giro * Math.PI / 180) / vel : 0;
-          curva += (Math.max(-0.006, Math.min(0.006, k / 2)) - curva) * (1 - Math.exp(-dt / 0.4));
+          // curva: el volante del CAN si llega (instantaneo, sirve despacio); si no, el rumbo del GPS
+          let objetivo;
+          if (estado.volante !== null) {
+            objetivo = estado.volante * 0.0045 * Math.min(1, 0.3 + vel / 8);
+          } else {
+            giro += ((estado.giro || 0) - giro) * (1 - Math.exp(-dt / 0.6));
+            const k = vel > 2 ? (giro * Math.PI / 180) / vel : 0;
+            objetivo = Math.max(-0.006, Math.min(0.006, k / 2));
+          }
+          curva += (objetivo - curva) * (1 - Math.exp(-dt / 0.3));
           roadU.uCurva.value = curva;
           noche += ((estado.oscuro ? 1 : 0) - noche) * (1 - Math.exp(-dt / 1.5));
 

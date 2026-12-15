@@ -51,6 +51,8 @@ public class CocheDataService extends Service {
         void onEstadoObd(String texto);
         /** Giro del coche segun el rumbo del GPS, en grados por segundo (positivo = a la derecha). */
         default void onGiro(float gradosPorSeg) { }
+        /** Volante de -1 (todo a la izquierda) a 1 (todo a la derecha) y RPM del motor, del CAN. */
+        default void onCan(float volante, int rpm) { }
     }
 
     public class LocalBinder extends Binder {
@@ -121,6 +123,10 @@ public class CocheDataService extends Service {
         }
     }
 
+    private volatile float volante = 0f;
+    private volatile int rpm = 0;
+    private volatile long ultimoVolanteMs = 0;
+    private int contadorVolante = 0, contadorRpm = 0;
     private CanbusFeatureClient canbusClient;
     private TorqueClient torqueClient;
 
@@ -128,7 +134,23 @@ public class CocheDataService extends Service {
         @Override
         public void onGetPackedData(byte[] data) {
             if (data == null || data.length < 10) return;
+            if (data[0] == (byte) 0x98 && data[1] == 6) { // SwcAngle: angulo del volante
+                int ang = (data[3] & 0xFF) | ((data[4] & 0x7F) << 8);
+                if ((data[4] & 0x80) != 0) ang = -ang;
+                int rango = (data[5] & 0xFF) | ((data[6] & 0xFF) << 8);
+                if (rango <= 0) rango = 5200;
+                volante = Math.max(-1f, Math.min(1f, ang / (float) rango));
+                ultimoVolanteMs = SystemClock.elapsedRealtime();
+                if (++contadorVolante % 20 == 1) Log.i("CocheData", "Volante crudo " + ang + " rango " + rango + " -> " + volante);
+                uiHandler.post(() -> { for (Listener x : listeners) x.onCan(volante, rpm); });
+                return;
+            }
             if (data[0] != (byte) 0x98 || data[1] != 2) return; // no es CarbodyState
+            if (data.length > 11) {
+                rpm = ((data[10] & 0xFF) << 8) | (data[11] & 0xFF);
+                if (++contadorRpm % 50 == 1) Log.i("CocheData", "RPM " + rpm);
+                uiHandler.post(() -> { for (Listener x : listeners) x.onCan(volante, rpm); });
+            }
             final int velocidad = ((data[8] & 0xFF) << 8) | (data[9] & 0xFF);
             // El launcher original saca los km/h del GPS; el CAN queda de respaldo
             // por si el GPS lleva mas de 5 s sin dar posicion.
@@ -145,6 +167,7 @@ public class CocheDataService extends Service {
             try {
                 canbusClient.initCanbusSdkConfig((byte) 0, "QFApp", "832ded976b28e7ee81a688a4f4095331");
                 canbusClient.addCarbodyStateCallBack(canbusCallback);
+                try { canbusClient.addSwcAngleCallBack(canbusCallback); } catch (Exception e) { Log.w("CocheData", "Sin angulo del volante", e); }
                 ultimoEstadoCan = "Conectado al coche";
                 uiHandler.post(() -> notificarEstadoCan(ultimoEstadoCan));
             } catch (RemoteException e) {

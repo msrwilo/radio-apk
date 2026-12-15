@@ -16,6 +16,7 @@ public class CanbusFeatureClient {
 
     private static final String DESCRIPTOR = "com.qf.vehicle.service.ICanBusServiceFeature";
     private static final int TRANSACTION_initCanbusSdkConfig = 1;
+    private static final int TRANSACTION_addSWCAngleCallBack = 7;
     private static final int TRANSACTION_addCarbodyStateCallBack = 11;
 
     private final IBinder remote;
@@ -47,6 +48,21 @@ public class CanbusFeatureClient {
             data.writeInterfaceToken(DESCRIPTOR);
             data.writeStrongBinder(callback.asBinder());
             remote.transact(TRANSACTION_addCarbodyStateCallBack, data, reply, 0);
+            reply.readException();
+        } finally {
+            reply.recycle();
+            data.recycle();
+        }
+    }
+
+    /** Angulo del volante (paquete tipo 6). */
+    public void addSwcAngleCallBack(CanbusCallback callback) throws RemoteException {
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeStrongBinder(callback.asBinder());
+            remote.transact(TRANSACTION_addSWCAngleCallBack, data, reply, 0);
             reply.readException();
         } finally {
             reply.recycle();

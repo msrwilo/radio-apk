@@ -9,7 +9,7 @@ import { buildVisualizers2 } from './visualizers2.js';
 import { buildCarretera } from './carretera.js';
 
 // Estado del coche que manda el launcher: km/h del GPS y modo claro/oscuro
-const estado = { kmh: 0, oscuro: true, giro: 0 };
+const estado = { kmh: 0, oscuro: true, giro: 0, volante: null, rpm: 0 };
 const hud = document.createElement('div');
 hud.style.cssText = 'position:fixed;left:0;right:0;top:6%;text-align:center;font-family:sans-serif;pointer-events:none;display:none;text-shadow:0 2px 10px rgba(0,0,0,0.35)';
 hud.innerHTML = '<div id="hudV" style="font-size:22vh;font-weight:700;line-height:1">0</div><div id="hudU" style="font-size:4.5vh;letter-spacing:0.5em;margin-top:1vh">KM/H</div>';
@@ -19,7 +19,7 @@ const pintarHud = () => {
   hud.style.color = estado.oscuro ? '#e8dcc8' : '#2b211b';
   document.getElementById('hudU').style.color = estado.oscuro ? '#a8916f' : '#8a6c50';
 };
-window.vizEstado = (kmh, oscuro, giro) => { estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; estado.giro = +giro || 0; pintarHud(); };
+window.vizEstado = (kmh, oscuro, giro, volante, rpm) => { estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; estado.giro = +giro || 0; estado.volante = (volante === null || volante === undefined) ? null : +volante; estado.rpm = +rpm || 0; pintarHud(); };
 
 // ---- Audio (E0, 15 dic 2026) ----
 // El launcher manda desde Android el espectro de lo que suene (Visualizer nativo, sesion 0) con
