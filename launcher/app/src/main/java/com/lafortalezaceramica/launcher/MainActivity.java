@@ -684,7 +684,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     /** Icono del boton: muestra a donde lleva (mapa si ves el visualizador; nota si ves el mapa). */
     private void pintarBotonModo() {
         if (botonModo == null) return;
-        botonModo.setText(mapaAbierto || mapsVisible() ? "\u266B" : "\uD83D\uDDFA");
+        int[] p = modoOscuro ? PALETA_OSCURA : PALETA_CLARA;
+        android.graphics.drawable.Drawable d = getDrawable(mapaAbierto || mapsVisible() ? R.drawable.ic_nota : R.drawable.ic_mapa).mutate();
+        d.setTint(p[3]);
+        botonModo.setText("");
+        botonModo.setCompoundDrawablesWithIntrinsicBounds(null, d, null, null);
+        botonModo.setBackgroundColor(p[5]);
     }
 
     private static boolean mapaCompleto = false;
@@ -958,7 +963,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
             // La ROM deja Maps como ventana flotante del tamano del bloque y no permite ampliarla desde aqui.
-            Toast.makeText(this, "Maps no se puede ampliar en esta unidad", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Esta unidad no deja ampliar Maps", Toast.LENGTH_SHORT).show();
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
@@ -1094,6 +1099,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonTema.setTextColor(acento);
         botonTema.setBackgroundColor(botonDock);
         botonTema.setText(modoOscuro ? "☀" : "☽");
+        pintarBotonModo();
         botonCambiarVista.setTextColor(acento);
         botonCambiarVista.setBackgroundColor(botonDock);
         botonTodasApps.setTextColor(panel);
