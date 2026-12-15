@@ -674,10 +674,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
      */
     private static boolean mapaCompleto = false;
 
-    private void abrirMapaEnBloque() { abrirMapa(false); }
+    private void abrirMapaEnBloque() { abrirMapa(false, false); }
 
     /** completo: la ventana de Maps ocupa todo lo de debajo de la barra; si no, solo el bloque del coche. */
-    private void abrirMapa(boolean completo) {
+    private void abrirMapa(boolean completo, boolean cambiando) {
         mapaCompleto = completo;
         PackageManager pm = getPackageManager();
         Intent intent = pm.getLaunchIntentForPackage(MAPS_PKG);
@@ -686,6 +686,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             return;
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        // Cambiar de bloque a pantalla completa (o al reves) necesita tarea nueva: una ventana flotante no se redimensiona al relanzar.
+        if (cambiando) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
         try {
             android.app.ActivityOptions opciones = android.app.ActivityOptions.makeBasic();
             int[] pos = new int[2];
@@ -936,7 +938,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     private void alternarVisualizador() {
         if (mapaAbierto || mapsVisible()) {
-            abrirMapa(!mapaCompleto); // alterna entre el bloque y toda la pantalla
+            abrirMapa(!mapaCompleto, true); // alterna entre el bloque y toda la pantalla
             return;
         }
         vizPantallaCompleta = !vizPantallaCompleta;
