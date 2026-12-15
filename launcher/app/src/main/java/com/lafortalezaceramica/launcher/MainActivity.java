@@ -932,7 +932,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             android.app.ActivityOptions op = android.app.ActivityOptions.makeBasic();
             android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(op, 1);
-            startActivity(intent, op.toBundle());
+            cerrarMapa(); // oculta la ventana flotante antes de relanzar
+            final android.os.Bundle ob = op.toBundle();
+            uiHandler.postDelayed(() -> { try { startActivity(intent, ob); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); } }, 400);
             return true;
         } catch (Throwable t) {
             Log.w("Launcher", "Maps pantalla completa", t);
