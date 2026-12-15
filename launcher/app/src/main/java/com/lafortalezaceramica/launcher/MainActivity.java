@@ -231,6 +231,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             @Override
             public void onPageFinished(android.webkit.WebView v, String url) {
                 enviarEstadoViz();
+                v.evaluateJavascript("window.vizSetInteractivo&&window.vizSetInteractivo(" + vizPantallaCompleta + ")", null);
             }
         });
         webVisualizador.setWebChromeClient(new WebChromeClient() {
@@ -258,7 +259,20 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         pintarBotonModo();
         mostrarVisualizador();
         if (vizPantallaCompleta) aplicarPantallaCompleta();
-        findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
+        // Un toque en el visualizador esconde o muestra sus controles (el toque sigue llegando a la pagina)
+        final float[] dedo = new float[3];
+        webVisualizador.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: dedo[0] = ev.getX(); dedo[1] = ev.getY(); dedo[2] = ev.getEventTime(); break;
+                case android.view.MotionEvent.ACTION_UP:
+                    float d = (float) Math.hypot(ev.getX() - dedo[0], ev.getY() - dedo[1]);
+                    if (d < 20 * getResources().getDisplayMetrics().density && ev.getEventTime() - dedo[2] < 500) {
+                        controlesVisualizador.setVisibility(controlesVisualizador.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                    }
+                    break;
+            }
+            return false;
+        });
         botonTema.setOnClickListener(v -> alternarTema());
         botonTodasApps.setOnClickListener(v -> abrirVault());
         botonCerrarVault.setOnClickListener(v -> cerrarVault());
@@ -976,6 +990,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void aplicarPantallaCompleta() {
+        webVisualizador.evaluateJavascript("window.vizSetInteractivo&&window.vizSetInteractivo(" + vizPantallaCompleta + ")", null);
         int v = vizPantallaCompleta ? View.GONE : View.VISIBLE;
         findViewById(R.id.columnaDerecha).setVisibility(v);
         findViewById(R.id.dock).setVisibility(v);

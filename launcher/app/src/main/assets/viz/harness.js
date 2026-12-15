@@ -222,6 +222,42 @@ crearVisualizador(inicial >= 0 ? inicial : 0);
 window.addEventListener('resize', ajustarTamano);
 
 let animando = true;
+// Interaccion (solo en pantalla completa, como en la app de la radio): arrastrar gira, el dedo mueve las particulas
+window.vizInteractivo = false;
+window.vizSetInteractivo = (v) => { window.vizInteractivo = !!v; if (!v) { const I = A.input; I.active = false; } };
+(function () {
+  let pid = null, lx = 0, ly = 0;
+  const I = () => A.input;
+  window.addEventListener('pointerdown', (e) => {
+    if (!window.vizInteractivo || pid !== null) return;
+    pid = e.pointerId; lx = e.clientX; ly = e.clientY;
+    const i = I(); i.active = true; i.idle = 0;
+    i.x = e.clientX / window.innerWidth * 2 - 1; i.y = -(e.clientY / window.innerHeight * 2 - 1);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid) return;
+    const W = window.innerWidth, H = window.innerHeight, i = I();
+    const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    i.x = e.clientX / W * 2 - 1; i.y = -(e.clientY / H * 2 - 1);
+    const k = 4 / Math.max(W, 1), kp = 2.2 / Math.max(H, 1);
+    i.yaw += dx * k; i.pitch = Math.max(-1.1, Math.min(1.1, i.pitch + dy * kp));
+    i.vyaw = dx * k * 60; i.vpitch = dy * kp * 60;
+  });
+  const fin = (e) => { if (e.pointerId !== pid) return; pid = null; const i = I(); i.active = false; i.idle = 0; };
+  window.addEventListener('pointerup', fin);
+  window.addEventListener('pointercancel', fin);
+})();
+function inerciaInput(dt) {
+  const i = A.input;
+  i.idle = (i.idle || 0) + dt;
+  i.vyaw = i.vyaw || 0; i.vpitch = i.vpitch || 0;
+  i.yaw += i.vyaw * dt; i.pitch = Math.max(-1.1, Math.min(1.1, i.pitch + i.vpitch * dt * 0.3));
+  i.vyaw *= Math.exp(-dt * 2.5); i.vpitch *= Math.exp(-dt * 4);
+  if (i.idle > 6) {
+    i.yaw = Math.atan2(Math.sin(i.yaw), Math.cos(i.yaw));
+    const k = Math.exp(-dt * 0.7); i.yaw *= k; i.pitch *= k;
+  } else if (!i.active) { i.vyaw *= Math.exp(-dt * 10); }
+}
 let ultimoT = performance.now();
 function cuadro() {
   if (!animando) return;
@@ -231,6 +267,7 @@ function cuadro() {
   if (fps && ahora - ultimoT < 1000 / fps - 4) { requestAnimationFrame(cuadro); return; }
   const dt = Math.min(0.1, (ahora - ultimoT) / 1000);
   ultimoT = ahora;
+  inerciaInput(dt);
   A.actualizar(dt, ahora / 1000);
   if (current) current.inst.update(dt, ahora / 1000);
   requestAnimationFrame(cuadro);
