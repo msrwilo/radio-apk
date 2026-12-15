@@ -912,8 +912,19 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private static boolean vizPantallaCompleta = false;
 
     // Boton de pantalla completa: abre a pantalla completa lo que este en el bloque (Maps o el visualizador).
+    /** Maps esta a la vista (en el bloque) aunque el launcher se haya recreado. */
+    private boolean mapsVisible() {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
+                if (p.processName.equals(MAPS_PKG) && p.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     private void alternarVisualizador() {
-        if (mapaAbierto) {
+        if (mapaAbierto || mapsVisible()) {
             Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
             if (intent == null) return;
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
