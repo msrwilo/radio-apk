@@ -125,6 +125,17 @@ window.audioFft = (b64, sr) => {
   if (++window._fftContados % 15 === 1) console.log('Audio real: paquete ' + window._fftContados + ', pico ' + Math.max(...mags).toFixed(3) + ', sr ' + sr);
 };
 
+// Espectro que manda la radio (512 magnitudes de 0 a 255, ya en escala de dB)
+window.audioMags = (b64, sr) => {
+  const bin = atob(b64), n = bin.length;
+  const mags = new Float32Array(n);
+  for (let i = 0; i < n; i++) mags[i] = bin.charCodeAt(i) / 255;
+  mags[0] = 0;
+  A.nuevoFft(mags, sr || 44100);
+  if (!window._fftContados) window._fftContados = 0;
+  if (++window._fftContados % 15 === 1) console.log('Audio de la radio: paquete ' + window._fftContados + ', pico ' + Math.max(...mags).toFixed(3) + ', sr ' + sr);
+};
+
 let renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
 renderer.setClearColor(0x0d0b0a, 1);
 document.body.appendChild(renderer.domElement);

@@ -83,8 +83,23 @@ const aR = c.createAnalyser(); aR.fftSize = 2048;
 src.connect(c.destination); src.connect(an); src.connect(anLow);
 src.connect(sp); sp.connect(aL, 0); sp.connect(aR, 1);
 this.nodes = { src, an, anLow, sp, aL, aR };
+this.enviarAlLauncher();
 } catch (e) { console.warn('Web Audio no disponible', e); }
 }
+}
+// Alduin: el launcher del coche no puede capturar el audio; la radio le manda su espectro por un socket local (127.0.0.1:8765).
+enviarAlLauncher() {
+if (this.sendT || !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
+const f = new Float32Array(1024), u = new Uint8Array(512); let fallos = 0, pausa = 0;
+this.sendT = setInterval(() => {
+const n = this.nodes; if (!n || !this.active) return;
+if (pausa > 0) { pausa--; return; }
+n.an.getFloatFrequencyData(f);
+let s = '';
+for (let i = 0; i < 512; i++) { const d = Math.max(f[2 * i], f[2 * i + 1]); s += String.fromCharCode(Math.max(0, Math.min(255, Math.round((d + 100) * 3.2)))); }
+fetch('http://127.0.0.1:8765/a', { method: 'POST', mode: 'no-cors', body: Math.round(this.ctx.sampleRate) + '|' + btoa(s) })
+.then(() => { fallos = 0; }, () => { if (++fallos >= 5) { pausa = 150; fallos = 0; } });
+}, 70);
 }
 teardown() {
 const el = this.el; if (!el) return;
