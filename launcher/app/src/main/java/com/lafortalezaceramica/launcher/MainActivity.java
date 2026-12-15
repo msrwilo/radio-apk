@@ -120,7 +120,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     // La escena «Carretera» necesita los km/h y el modo claro/oscuro
     private void enviarEstadoViz() {
         if (!mostrandoVisualizador || webVisualizador == null) return;
-        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + ")", null);
+        android.content.SharedPreferences a = getSharedPreferences("viz", MODE_PRIVATE);
+        String q = a.getString("quality", "auto").replaceAll("[^a-z]", "");
+        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + ");"
+                + "window.vizAjustes&&window.vizAjustes(" + a.getInt("auto", 0) + "," + a.getInt("random", 0) + ",'" + q + "')", null);
     }
 
     @Override
@@ -445,6 +448,18 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             }
         };
         registerReceiver(receptorEspectro, new android.content.IntentFilter("com.lafortalezaceramica.ESPECTRO"));
+        // Ajustes de visuales de la radio: se guardan y se pasan a la pagina
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                getSharedPreferences("viz", MODE_PRIVATE).edit()
+                        .putInt("auto", i.getIntExtra("auto", 0))
+                        .putInt("random", i.getIntExtra("random", 0))
+                        .putString("quality", String.valueOf(i.getStringExtra("quality")))
+                        .apply();
+                enviarEstadoViz();
+            }
+        }, new android.content.IntentFilter("com.lafortalezaceramica.ESPECTRO_AJUSTES"));
     }
 
     // Sesion de la pista que suena (la mezcla 0 llega en silencio en esta pantalla)

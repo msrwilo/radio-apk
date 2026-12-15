@@ -487,7 +487,10 @@ const SKEY = WE ? 'radio.we.settings' : 'radio.settings';
 const saved = (() => { try { return JSON.parse(store.get(SKEY) || '{}'); } catch { return {}; } })();
 const settings = { auto: TIMES.includes(saved.auto) ? saved.auto : 0, random: saved.random ? 1 : 0, quality: QUALITY.some(q => q.id === saved.quality) ? saved.quality : (saved.low ? 'ahorro' : 'auto') };
 if (WE && !store.get(SKEY)) { settings.auto = 180; settings.random = 1; }
-const saveSettings = () => store.set(SKEY, JSON.stringify(settings));
+// Alduin (E5, 15 dic 2026): el launcher del coche usa los mismos ajustes de visuales
+const avisarLauncher = () => { try { const E = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Espectro; if (E && E.ajustes) E.ajustes({ auto: settings.auto, random: settings.random, quality: settings.quality }).catch(() => {}); } catch { /* */ } };
+const saveSettings = () => { store.set(SKEY, JSON.stringify(settings)); avisarLauncher(); };
+setTimeout(avisarLauncher, 1500);
 const Q = () => QUALITY.find(q => q.id === settings.quality) || QUALITY[0];
 const lite = () => { const q = Q(); return q.lite === null ? isMobile : q.lite; };
 const input = { yaw: 0, pitch: 0, vyaw: 0, vpitch: 0, x: 0, y: 0, active: false, strength: 0, idle: 99 };

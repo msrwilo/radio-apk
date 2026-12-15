@@ -162,9 +162,31 @@ const vizList = ELEGIDOS.map(n => todos.find(v => v.name === n)).filter(Boolean)
 let index = 0;
 let current = null;
 
+// E5 (15 dic 2026): los mismos ajustes que en la radio (los manda el launcher con vizAjustes)
+// auto: segundos entre cambios (0 apagado, -1 tiempos al azar); random: orden aleatorio; quality: calidad.
+const CALIDAD = { auto: 1, alta: 1, media: 0.85, baja: 0.7, ahorro: 0.55 };
+const ajustes = { auto: 0, random: 0, quality: 'auto' };
+let siguienteCambio = Infinity;
+const programarCambio = () => {
+  const s = ajustes.auto === -1 ? [60, 180, 300, 900][Math.floor(Math.random() * 4)] : ajustes.auto;
+  siguienteCambio = s > 0 ? performance.now() + s * 1000 : Infinity;
+};
+const cambiarSolo = () => {
+  if (ajustes.random && vizList.length > 1) {
+    let j = index; while (j === index) j = Math.floor(Math.random() * vizList.length);
+    crearVisualizador(j);
+  } else crearVisualizador(index + 1);
+};
+window.vizAjustes = (auto, random, quality) => {
+  const cambio = auto !== ajustes.auto, calidad = quality !== ajustes.quality;
+  ajustes.auto = auto | 0; ajustes.random = random ? 1 : 0; ajustes.quality = CALIDAD[quality] ? quality : 'auto';
+  if (cambio) programarCambio();
+  if (calidad) ajustarTamano();
+};
+
 function ajustarTamano() {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, (current && current.maxDpr) || 1);
+  const pr = Math.min(window.devicePixelRatio || 1, (current && current.maxDpr) || 1) * (CALIDAD[ajustes.quality] || 1);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, true);
   if (current && current.inst.resize) current.inst.resize(w, h, pr);
@@ -186,6 +208,7 @@ function crearVisualizador(i) {
   hud.style.display = def.velocimetro ? 'block' : 'none';
   pintarHud();
   ajustarTamano();
+  programarCambio();
   console.log('Visualizador: ' + def.name + ' (' + (index + 1) + '/' + vizList.length + ')');
 }
 
@@ -201,7 +224,8 @@ let ultimoT = performance.now();
 function cuadro() {
   if (!animando) return;
   const ahora = performance.now();
-  const fps = vizList[index] && vizList[index].fps;
+  if (ahora > siguienteCambio) cambiarSolo();
+  const fps = ajustes.quality === 'ahorro' ? 30 : (vizList[index] && vizList[index].fps);
   if (fps && ahora - ultimoT < 1000 / fps - 4) { requestAnimationFrame(cuadro); return; }
   const dt = Math.min(0.1, (ahora - ultimoT) / 1000);
   ultimoT = ahora;

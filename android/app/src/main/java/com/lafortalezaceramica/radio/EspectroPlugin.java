@@ -20,4 +20,16 @@ public class EspectroPlugin extends Plugin {
         getContext().sendBroadcast(i);
         call.resolve();
     }
+
+    // Ajustes de visuales (cambio automatico, orden aleatorio, calidad) para que el launcher los siga
+    @PluginMethod
+    public void ajustes(PluginCall call) {
+        Intent i = new Intent("com.lafortalezaceramica.ESPECTRO_AJUSTES");
+        i.setPackage("com.lafortalezaceramica.launcher");
+        i.putExtra("auto", call.getInt("auto", 0));
+        i.putExtra("random", call.getInt("random", 0));
+        i.putExtra("quality", call.getString("quality", "auto"));
+        getContext().sendBroadcast(i);
+        call.resolve();
+    }
 }
