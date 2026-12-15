@@ -611,9 +611,77 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     }
 
+    // ---- Claro de dia y oscuro de noche (amanecer y atardecer calculados con la ultima ubicacion) ----
+    // El boton fija el modo hasta el siguiente amanecer o atardecer; entonces vuelve al automatico.
+    private boolean manualActivo = false;
+    private int diaAplicado = -1; // 1 dia, 0 noche, -1 sin saber
+    private final Runnable tickTema = new Runnable() {
+        @Override
+        public void run() {
+            actualizarTemaAutomatico();
+            uiHandler.postDelayed(this, 60000);
+        }
+    };
+
     private void alternarTema() {
         modoOscuro = !modoOscuro;
+        manualActivo = true;
         aplicarTema();
+    }
+
+    private boolean esDeDia() {
+        double[] pos = ultimaUbicacion();
+        java.util.Calendar u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        double ahoraMin = u.get(java.util.Calendar.HOUR_OF_DAY) * 60.0 + u.get(java.util.Calendar.MINUTE);
+        if (pos != null) {
+            int doy = u.get(java.util.Calendar.DAY_OF_YEAR);
+            double g = 2 * Math.PI / 365 * (doy - 1);
+            double eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+                    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+            double dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+                    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+            double lat = Math.toRadians(pos[0]);
+            double c = Math.cos(Math.toRadians(90.833)) / (Math.cos(lat) * Math.cos(dec)) - Math.tan(lat) * Math.tan(dec);
+            if (c >= -1 && c <= 1) {
+                double ha = Math.toDegrees(Math.acos(c));
+                double sale = ((720 - 4 * (pos[1] + ha) - eq) % 1440 + 1440) % 1440;
+                double pone = ((720 - 4 * (pos[1] - ha) - eq) % 1440 + 1440) % 1440;
+                return sale < pone ? (ahoraMin >= sale && ahoraMin < pone) : (ahoraMin >= sale || ahoraMin < pone);
+            }
+        }
+        // Sin ubicacion conocida todavia: horario aproximado hora local, 7:00 a 19:00
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 7 && h < 19;
+    }
+
+    private double[] ultimaUbicacion() {
+        android.content.SharedPreferences pref = getSharedPreferences("sol", MODE_PRIVATE);
+        try {
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+                android.location.Location mejor = null;
+                for (String prov : new String[]{"gps", "network", "passive"}) {
+                    android.location.Location l = lm.getLastKnownLocation(prov);
+                    if (l != null && (mejor == null || l.getTime() > mejor.getTime())) mejor = l;
+                }
+                if (mejor != null) {
+                    pref.edit().putFloat("lat", (float) mejor.getLatitude()).putFloat("lon", (float) mejor.getLongitude()).apply();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!pref.contains("lat")) return null;
+        return new double[]{pref.getFloat("lat", 0), pref.getFloat("lon", 0)};
+    }
+
+    private void actualizarTemaAutomatico() {
+        int dia = esDeDia() ? 1 : 0;
+        if (dia != diaAplicado) {
+            diaAplicado = dia;
+            manualActivo = false; // paso un amanecer o un atardecer: se acaba lo fijado a mano
+            modoOscuro = dia == 0;
+            aplicarTema();
+        }
     }
 
     private void aplicarTema() {
@@ -675,7 +743,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     @Override
     protected void onResume() {
         super.onResume();
+        actualizarTemaAutomatico();
         aplicarTema();
+        uiHandler.removeCallbacks(tickTema);
+        uiHandler.postDelayed(tickTema, 60000);
         if (mostrandoVisualizador) {
             webVisualizador.onResume();
             iniciarAnalizador();
@@ -687,6 +758,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     @Override
     protected void onPause() {
         super.onPause();
+        uiHandler.removeCallbacks(tickTema);
         if (mostrandoVisualizador) {
             webVisualizador.onPause();
         }
