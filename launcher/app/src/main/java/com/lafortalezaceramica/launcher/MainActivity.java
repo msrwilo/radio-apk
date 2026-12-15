@@ -993,7 +993,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     private void aplicarPantallaCompleta() {
-        findViewById(R.id.botonSalirCompleto).setVisibility(vizPantallaCompleta ? View.VISIBLE : View.GONE);
+        findViewById(R.id.botonSalirCompleto).setVisibility(vizPantallaCompleta && controlesVisualizador.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         webVisualizador.evaluateJavascript("window.vizSetInteractivo&&window.vizSetInteractivo(" + vizPantallaCompleta + ")", null);
         int v = vizPantallaCompleta ? View.GONE : View.VISIBLE;
         findViewById(R.id.columnaDerecha).setVisibility(v);
