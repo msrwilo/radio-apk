@@ -102,7 +102,7 @@ public class CocheDataService extends Service {
                 ultimoRumbo = Float.NaN;
             }
             final float g = giro;
-            uiHandler.post(() -> { for (Listener x : listeners) x.onGiro(g); });
+            if (SystemClock.elapsedRealtime() - ultimoGiroscopioMs > 2000) uiHandler.post(() -> { for (Listener x : listeners) x.onGiro(g); });
         }
         @Override public void onStatusChanged(String p, int s, android.os.Bundle e) { }
         @Override public void onProviderEnabled(String p) { }
@@ -117,6 +117,52 @@ public class CocheDataService extends Service {
             iniciarGps();
         }
     };
+
+    // ---- Giro desde el giroscopio de la pantalla: velocidad de giro alrededor de la vertical (da igual como este montada) ----
+    private volatile long ultimoGiroscopioMs = -100000;
+    private final float[] gravedad = new float[3];
+    private boolean hayGravedad = false;
+    private float giroSuave = 0f;
+    private long ultimoEnvioGiroMs = 0;
+    private final android.hardware.SensorEventListener sensores = new android.hardware.SensorEventListener() {
+        @Override
+        public void onSensorChanged(android.hardware.SensorEvent e) {
+            if (e.sensor.getType() == android.hardware.Sensor.TYPE_ACCELEROMETER) {
+                if (!hayGravedad) { System.arraycopy(e.values, 0, gravedad, 0, 3); hayGravedad = true; }
+                for (int i = 0; i < 3; i++) gravedad[i] += 0.02f * (e.values[i] - gravedad[i]); // pasa-bajos: quita las sacudidas
+                return;
+            }
+            if (!hayGravedad) return;
+            float n = (float) Math.sqrt(gravedad[0] * gravedad[0] + gravedad[1] * gravedad[1] + gravedad[2] * gravedad[2]);
+            if (n < 1f) return;
+            // giro alrededor de la vertical (positivo = a la izquierda); el rumbo del GPS crece a la derecha, por eso el signo
+            float w = (float) Math.toDegrees(e.values[0] * gravedad[0] + e.values[1] * gravedad[1] + e.values[2] * gravedad[2]) / n;
+            float giro = ultimaVelocidad >= 5 ? -w : 0f;
+            giroSuave += 0.15f * (Math.max(-45f, Math.min(45f, giro)) - giroSuave);
+            long ahora = SystemClock.elapsedRealtime();
+            ultimoGiroscopioMs = ahora;
+            if (ahora - ultimoEnvioGiroMs >= 60) {
+                ultimoEnvioGiroMs = ahora;
+                final float g = giroSuave;
+                if (ahora % 2000 < 70) Log.i("CocheData", "Giroscopio giro=" + g + " gradosPorSeg, " + ultimaVelocidad + " km/h");
+                uiHandler.post(() -> { for (Listener x : listeners) x.onGiro(g); });
+            }
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+
+    private void iniciarGiroscopio() {
+        try {
+            android.hardware.SensorManager sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            android.hardware.Sensor gy = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE);
+            android.hardware.Sensor ac = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            if (gy == null || ac == null) return;
+            sm.registerListener(sensores, ac, android.hardware.SensorManager.SENSOR_DELAY_UI, uiHandler);
+            sm.registerListener(sensores, gy, android.hardware.SensorManager.SENSOR_DELAY_GAME, uiHandler);
+        } catch (Exception e) {
+            Log.w("CocheData", "Giroscopio no disponible", e);
+        }
+    }
 
     private void iniciarGps() {
         if (!gpsActivo) { uiHandler.removeCallbacks(reintentoGps); uiHandler.postDelayed(reintentoGps, 10000); }
@@ -266,6 +312,7 @@ public class CocheDataService extends Service {
         conectarConElCoche();
         conectarConTorque();
         iniciarGps();
+        iniciarGiroscopio();
     }
 
     @Override
@@ -382,6 +429,7 @@ public class CocheDataService extends Service {
     public void onDestroy() {
         super.onDestroy();
         uiHandler.removeCallbacks(sondeoObd2);
+        try { ((android.hardware.SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(sensores); } catch (Exception ignored) { }
         try {
             getSystemService(LocationManager.class).removeUpdates(gpsListener);
         } catch (Exception ignored) {
