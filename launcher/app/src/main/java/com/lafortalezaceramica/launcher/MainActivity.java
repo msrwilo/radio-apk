@@ -688,6 +688,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         // Cambiar de bloque a pantalla completa (o al reves) necesita tarea nueva: una ventana flotante no se redimensiona al relanzar.
         if (cambiando) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (cambiando) { // la ROM recuerda los limites de la ultima ventana: se borran para que valgan los nuevos
+            try { Class.forName("android.qf.os.QFApi").getMethod("clearLaunchParamsForPackages", String.class).invoke(null, MAPS_PKG); }
+            catch (Throwable t) { Log.w("Launcher", "clearLaunchParams", t); }
+        }
         try {
             android.app.ActivityOptions opciones = android.app.ActivityOptions.makeBasic();
             int[] pos = new int[2];
