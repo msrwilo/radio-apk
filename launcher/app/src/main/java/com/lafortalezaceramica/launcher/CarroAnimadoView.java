@@ -32,6 +32,7 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
     private final Path camino = new Path();
     private final Rect destino = new Rect();
     private Bitmap coche;
+    private Bitmap cocheNoche;
     private boolean oscuro = true;
     private int velocidadKmh = 0;
     private float fase = 0f;
@@ -53,6 +54,11 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
             coche = BitmapFactory.decodeStream(in);
         } catch (Exception e) {
             android.util.Log.w("CarroAnimado", "No se pudo cargar el coche", e);
+        }
+        try (InputStream in = getContext().getAssets().open("coche/honda_city_noche.png")) {
+            cocheNoche = BitmapFactory.decodeStream(in);
+        } catch (Exception e) {
+            android.util.Log.w("CarroAnimado", "No se pudo cargar el coche de noche", e);
         }
     }
 
@@ -162,7 +168,7 @@ public class CarroAnimadoView extends View implements Choreographer.FrameCallbac
             pintura.setShader(null);
             c.restore();
             destino.set(x, Math.round(yb - alto), Math.round(x + ancho), yb);
-            c.drawBitmap(coche, null, destino, pintura);
+            c.drawBitmap(oscuro && cocheNoche != null ? cocheNoche : coche, null, destino, pintura);
         }
     }
 }
