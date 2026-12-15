@@ -249,6 +249,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         botonCambiarVista.setOnClickListener(v -> alternarVisualizador());
         mostrarVisualizador();
+        findViewById(R.id.botonVizCompleto).setOnClickListener(v -> alternarVisualizador());
         botonTema.setOnClickListener(v -> alternarTema());
         botonTodasApps.setOnClickListener(v -> abrirVault());
         botonCerrarVault.setOnClickListener(v -> cerrarVault());
@@ -822,11 +823,26 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     private boolean mapaAbierto = false;
 
+    private boolean vizPantallaCompleta = false;
+
+    // Boton de pantalla completa: abre a pantalla completa lo que este en el bloque (Maps o el visualizador).
     private void alternarVisualizador() {
-        if (mapaAbierto) { // el boton solo cierra el mapa y deja ver el visualizador
+        if (mapaAbierto) {
+            Intent intent = getPackageManager().getLaunchIntentForPackage(MAPS_PKG);
+            if (intent == null) return;
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             mapaAbierto = false;
             cerrarMapa();
+            uiHandler.postDelayed(() -> {
+                enableFreeform();
+                try { startActivity(intent); } catch (Exception e) { Log.w("Launcher", "Maps completo", e); }
+            }, 350);
+            return;
         }
+        vizPantallaCompleta = !vizPantallaCompleta;
+        int v = vizPantallaCompleta ? View.GONE : View.VISIBLE;
+        findViewById(R.id.columnaDerecha).setVisibility(v);
+        findViewById(R.id.dock).setVisibility(v);
     }
 
     // El visualizador es la unica vista del bloque del coche (el auto estatico se quito el 15 dic 2026).
