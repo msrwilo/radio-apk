@@ -95,6 +95,7 @@ this.sendT = setInterval(() => {
 const n = this.nodes; if (!n || !this.active) return;
 if (pausa > 0) { pausa--; return; }
 n.an.getFloatFrequencyData(f);
+if ((this._dbg = (this._dbg || 0) + 1) % 40 === 1) console.log('Espectro: max ' + Math.max(...f).toFixed(1) + ' dB, ctx ' + this.ctx.state + ', t ' + this.el.currentTime.toFixed(1) + ', mode ' + this.mode);
 let s = '';
 for (let i = 0; i < 512; i++) { const d = Math.max(f[2 * i], f[2 * i + 1]); s += String.fromCharCode(Math.max(0, Math.min(255, Math.round((d + 100) * 3.2)))); }
 window.Capacitor.Plugins.Espectro.enviar({ sr: Math.round(this.ctx.sampleRate), mags: btoa(s) }).catch(() => { if (++fallos >= 5) { pausa = 150; fallos = 0; } });
