@@ -65,7 +65,9 @@ public class ActualizadorLauncher {
                 c.setReadTimeout(15000);
                 c.setRequestProperty("User-Agent", "FortalezaLauncher");
                 c.setRequestProperty("Accept", "application/vnd.github+json");
-                if (c.getResponseCode() != 200) return;
+                int codigo = c.getResponseCode();
+                android.util.Log.i("Actualizador", "GitHub respondio " + codigo);
+                if (codigo != 200) return;
                 StringBuilder sb = new StringBuilder();
                 try (InputStream in = c.getInputStream()) {
                     byte[] b = new byte[8192];
@@ -100,8 +102,10 @@ public class ActualizadorLauncher {
                     final int m = mejor;
                     actividad.runOnUiThread(() -> aviso.hayVersion(m));
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // sin internet o GitHub no contesta: se reintenta en la siguiente revision
+                android.util.Log.w("Actualizador", "No se pudo revisar GitHub", e);
+                ultimaRevision = 0;
             }
         }).start();
     }
