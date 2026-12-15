@@ -74,7 +74,7 @@ export function buildCarretera(estado) {
           void main(){ vS=aSeed; vV=aLvl; vL=position; vN=normal; vM=position*aDim;
             vec4 w=modelMatrix*instanceMatrix*vec4(position,1.0); vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
         fragmentShader: `uniform float uNoche,uKick,uT,uFogN,uFogF; uniform vec3 uFogC; varying vec3 vL; varying vec3 vN; varying vec3 vM; varying float vD,vS,vV;
-          float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+          float h(vec2 p){ vec3 q=fract(vec3(mod(p,127.0).xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
           void main(){
             float pi=floor(vS*5.0);
             vec3 dia=pi<1.0?vec3(0.93,0.52,0.36):pi<2.0?vec3(0.97,0.78,0.38):pi<3.0?vec3(0.30,0.66,0.70):pi<4.0?vec3(0.92,0.46,0.58):vec3(0.50,0.58,0.88);
