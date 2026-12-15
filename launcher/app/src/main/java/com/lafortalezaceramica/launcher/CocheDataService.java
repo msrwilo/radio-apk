@@ -149,7 +149,7 @@ public class CocheDataService extends Service {
                     boolean conectado = torqueClient.isConnectedToECU();
                     if (conectado) {
                         double[] valores = torqueClient.getPIDValuesAsDouble(new String[]{"0x0105"});
-                        if (valores != null && valores.length >= 1) {
+                        if (valores != null && valores.length >= 1 && valores[0] > 0) {
                             final float temp = (float) valores[0];
                             ultimaTemperatura = temp;
                             ultimoEstadoObd = "OBD2 conectado";
@@ -254,14 +254,24 @@ public class CocheDataService extends Service {
         try {
             boolean bound = bindService(intent, torqueConnection, Context.BIND_AUTO_CREATE);
             if (!bound) {
+                // El sistema del coche no deja arrancar Torque en segundo plano; la pantalla lo abre
+                // una vez como app y aqui se reintenta cada 15 s hasta que enlace.
+                try { unbindService(torqueConnection); } catch (Exception ignored) { }
                 ultimoEstadoObd = "No se encontro Torque";
                 uiHandler.post(() -> notificarEstadoObd(ultimoEstadoObd));
+                uiHandler.postDelayed(this::conectarConTorque, 15000);
             }
         } catch (Exception e) {
             Log.e(TAG, "No se pudo conectar con Torque", e);
             ultimoEstadoObd = "Sin acceso a Torque";
             uiHandler.post(() -> notificarEstadoObd(ultimoEstadoObd));
         }
+    }
+
+    /** La pantalla ya abrio Torque: se vuelve a intentar enlazar ya. */
+    public void reintentarTorque() {
+        uiHandler.removeCallbacks(this::conectarConTorque);
+        conectarConTorque();
     }
 
     public void addListener(Listener l) {

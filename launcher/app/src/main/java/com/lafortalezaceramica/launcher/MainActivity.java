@@ -135,7 +135,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     @Override
     public void onEstadoObd(String texto) {
-        uiHandler.post(() -> textoObd.setText(texto));
+        uiHandler.post(() -> {
+            textoObd.setText(texto);
+            if (texto != null && texto.startsWith("No se encontro Torque")) abrirTorqueUnaVez();
+        });
     }
 
     @Override
@@ -231,6 +234,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 7);
+        } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 8);
         }
     }
 
@@ -239,6 +244,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         super.onRequestPermissionsResult(code, permisos, resultados);
         // Reenvia el arranque para que el servicio active el GPS ya con permiso.
         startForegroundService(new Intent(this, CocheDataService.class));
+        if (code == 7 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 8);
+        }
+        if (code == 8 && mostrandoVisualizador) iniciarAnalizador();
     }
 
     private void abrirApp(AppInfo info) {
@@ -369,6 +378,71 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     }
 
+    // ---- Audio real para los visualizadores (Visualizer nativo sobre la mezcla de salida) ----
+    private android.media.audiofx.Visualizer analizador;
+
+    private void iniciarAnalizador() {
+        if (analizador != null) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        try {
+            final android.media.audiofx.Visualizer v = new android.media.audiofx.Visualizer(0);
+            v.setEnabled(false);
+            int[] rango = android.media.audiofx.Visualizer.getCaptureSizeRange();
+            v.setCaptureSize(Math.min(rango[1], 1024));
+            v.setDataCaptureListener(new android.media.audiofx.Visualizer.OnDataCaptureListener() {
+                @Override
+                public void onWaveFormDataCapture(android.media.audiofx.Visualizer vis, byte[] w, int sr) { }
+
+                @Override
+                public void onFftDataCapture(android.media.audiofx.Visualizer vis, byte[] fft, int sr) {
+                    final String b64 = android.util.Base64.encodeToString(fft, android.util.Base64.NO_WRAP);
+                    final int hz = sr / 1000; // sr viene en milihertz
+                    uiHandler.post(() -> {
+                        if (mostrandoVisualizador) {
+                            webVisualizador.evaluateJavascript("window.audioFft&&window.audioFft('" + b64 + "'," + hz + ")", null);
+                        }
+                    });
+                }
+            }, android.media.audiofx.Visualizer.getMaxCaptureRate() / 2, false, true);
+            v.setEnabled(true);
+            analizador = v;
+        } catch (Throwable t) {
+            Log.w("Launcher", "No se pudo abrir el analizador de audio", t);
+        }
+    }
+
+    private void detenerAnalizador() {
+        if (analizador == null) return;
+        try {
+            analizador.setEnabled(false);
+            analizador.release();
+        } catch (Throwable ignored) {
+        }
+        analizador = null;
+    }
+
+    // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
+    private boolean torqueLanzado = false;
+
+    private void abrirTorqueUnaVez() {
+        if (torqueLanzado) return;
+        Intent i = getPackageManager().getLaunchIntentForPackage("org.prowl.torque");
+        if (i == null) return;
+        torqueLanzado = true;
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            return;
+        }
+        uiHandler.postDelayed(() -> {
+            Intent yo = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            startActivity(yo);
+            if (servicioConectado) servicioCoche.reintentarTorque();
+        }, 5000);
+    }
+
     private static final String RADIO_PKG = "com.lafortalezaceramica.radio";
 
     /**
@@ -488,11 +562,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             }
             webVisualizador.onResume();
             webVisualizador.setVisibility(View.VISIBLE);
+            iniciarAnalizador();
             controlesVisualizador.setVisibility(View.VISIBLE);
             carroAnimado.detener();
             carroAnimado.setVisibility(View.GONE); // si no, tapa al visualizador
         } else {
             webVisualizador.onPause();
+            detenerAnalizador();
             webVisualizador.setVisibility(View.GONE);
             controlesVisualizador.setVisibility(View.GONE);
             carroAnimado.setVisibility(View.VISIBLE);
@@ -567,6 +643,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         aplicarTema();
         if (mostrandoVisualizador) {
             webVisualizador.onResume();
+            iniciarAnalizador();
         } else {
             carroAnimado.iniciar();
         }
@@ -578,6 +655,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (mostrandoVisualizador) {
             webVisualizador.onPause();
         }
+        detenerAnalizador();
         carroAnimado.detener();
     }
 

@@ -7,33 +7,127 @@ import * as THREE from './vendor/three.module.min.js';
 import { buildVisualizers } from './visualizers.js';
 import { buildVisualizers2 } from './visualizers2.js';
 
-function crearAudioFalso(THREE) {
-  const datos = new Uint8Array(256);
-  for (let i = 0; i < datos.length; i++) datos[i] = 40 + Math.floor(Math.random() * 60);
-  const tex = new THREE.DataTexture(datos, 256, 1, THREE.RedFormat, THREE.UnsignedByteType);
+// ---- Audio (E0, 15 dic 2026) ----
+// El launcher manda desde Android el espectro de lo que suene (Visualizer nativo, sesion 0) con
+// window.audioFft(base64, sampleRate). Aqui se convierte en los mismos campos que usa la radio
+// (spec, bass, mid, high, level, beat, kick, snare, hat, energy, build, drop, band...). Si no llega
+// audio (silencio o sin permiso) se mueve con una senal suave para que no se vea muerto.
+const ease = (dt, tau) => 1 - Math.exp(-dt / tau);
+const BANDAS = { sub: [20, 60], kick: [60, 120], body: [120, 400], mids: [400, 2000], pres: [2000, 6000], air: [6000, 16000] };
+
+function crearAudio(THREE) {
+  const N = 256;
+  const texData = new Uint8Array(N * 2);
+  const tex = new THREE.DataTexture(texData, N, 2, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
-  return {
-    tex,
+  const A = {
+    N, tex, texData,
+    spec: new Float32Array(N), wave: new Float32Array(1024),
     input: { yaw: 0, pitch: 0, x: 0, y: 0, strength: 0 },
-    flow: 0, bass: 0, mid: 0, high: 0, level: 0, beat: 0,
+    bass: 0, mid: 0, high: 0, level: 0, beat: 0, flow: 0, energy: 0, build: 0, drop: 0,
+    kick: 0, snare: 0, hat: 0, simulated: true, silent: false,
+    band: { sub: 0, kick: 0, body: 0, mids: 0, pres: 0, air: 0 },
+    _mags: null, _sr: 44100, _ultimoFft: -1e9, _pico: 1e-3,
+    _picoBanda: { sub: 1e-3, kick: 1e-3, body: 1e-3, mids: 1e-3, pres: 1e-3, air: 1e-3 },
+    _prev: { kick: 0, mids: 0, air: 0 }, _ultKick: -9, _ultDrop: -9, _rapido: 0, _lento: 0,
     _t0: performance.now(),
-    actualizar() {
-      const t = (performance.now() - this._t0) / 1000;
-      this.flow = t * 0.15;
-      this.bass = 0.35 + 0.25 * Math.sin(t * 0.6);
-      this.mid = 0.4 + 0.2 * Math.sin(t * 0.9 + 1.0);
-      this.high = 0.3 + 0.2 * Math.sin(t * 1.3 + 2.0);
-      this.level = 0.4 + 0.1 * Math.sin(t * 0.4);
-      this.beat = Math.max(0, Math.sin(t * 0.5)) > 0.97 ? 1 : this.beat * 0.9;
-    }
+    nuevoFft(mags, sr) { this._mags = mags; this._sr = sr; this._ultimoFft = performance.now(); },
+    _prom(f0, f1) {
+      const m = this._mags, hz = this._sr / 2 / m.length;
+      const a = Math.max(0, Math.floor(f0 / hz)), b = Math.max(a + 1, Math.min(m.length, Math.ceil(f1 / hz)));
+      let s = 0; for (let i = a; i < b; i++) s += m[i];
+      return s / (b - a);
+    },
+    actualizar(dt, t) {
+      const real = this._mags && (performance.now() - this._ultimoFft) < 600;
+      this.simulated = !real;
+      if (real) this._analizar(dt, t); else this._suave(dt, t);
+      this.flow += dt * (0.35 + this.level * 1.4 + this.beat * 0.6);
+      const d = this.texData;
+      for (let k = 0; k < N; k++) {
+        d[k] = Math.round(this.spec[k] * 255);
+        d[N + k] = Math.max(0, Math.min(255, Math.round((this.wave[k * 4] * 0.5 + 0.5) * 255)));
+      }
+      this.tex.needsUpdate = true;
+    },
+    _analizar(dt, t) {
+      const m = this._mags;
+      let max = 0; for (let i = 0; i < m.length; i++) if (m[i] > max) max = m[i];
+      this._pico = Math.max(max, this._pico * Math.exp(-dt * 0.35), 1e-3);
+      this.silent = max < 0.004;
+      for (let k = 0; k < N; k++) {
+        const f0 = 30 * Math.pow(16000 / 30, k / N), f1 = 30 * Math.pow(16000 / 30, (k + 1) / N);
+        const v = Math.max(0, Math.min(1, Math.pow(this._prom(f0, f1) / (this._pico * 0.7), 0.7)));
+        const s0 = this.spec[k];
+        this.spec[k] = s0 + (v - s0) * ease(dt, v > s0 ? 0.03 : 0.14);
+      }
+      const B = this.band;
+      for (const k in BANDAS) {
+        const v = this._prom(BANDAS[k][0], BANDAS[k][1]);
+        this._picoBanda[k] = Math.max(v, this._picoBanda[k] * Math.exp(-dt * 0.3), 1e-3);
+        B[k] = Math.max(0, Math.min(1, v / this._picoBanda[k]));
+      }
+      this.bass = Math.min(1, B.kick * 0.7 + B.sub * 0.45);
+      this.mid = (B.body + B.mids) * 0.5;
+      this.high = (B.pres + B.air) * 0.5;
+      let tot = 0; for (let k = 0; k < N; k++) tot += this.spec[k];
+      const nivel = tot / N;
+      this.level += (nivel - this.level) * ease(dt, 0.15);
+      // golpes: subida brusca de la banda baja (bombo), media (caja) y alta (hi-hat)
+      const P = this._prev;
+      const kHit = B.kick > P.kick * 1.3 + 0.12 && t - this._ultKick > 0.18;
+      const sHit = B.mids > P.mids * 1.35 + 0.15;
+      const hHit = B.air > P.air * 1.4 + 0.15;
+      P.kick += (B.kick - P.kick) * ease(dt, 0.12); P.mids += (B.mids - P.mids) * ease(dt, 0.12); P.air += (B.air - P.air) * ease(dt, 0.12);
+      if (kHit) { this.beat = 1; this.kick = 1; this._ultKick = t; }
+      else { this.beat *= Math.exp(-dt * 5); this.kick *= Math.exp(-dt * 6); }
+      if (sHit) this.snare = 1; else this.snare *= Math.exp(-dt * 6);
+      if (hHit) this.hat = 1; else this.hat *= Math.exp(-dt * 8);
+      this._rapido += (this.level - this._rapido) * ease(dt, 0.6);
+      this._lento += (this.level - this._lento) * ease(dt, 8);
+      const tendencia = this._rapido - this._lento;
+      this.energy += (Math.max(0, Math.min(1, (tendencia + 0.15) / 0.3)) - this.energy) * ease(dt, 0.4);
+      this.build += (Math.max(0, Math.min(1, tendencia / 0.1)) - this.build) * ease(dt, 1.5);
+      if (tendencia > 0.12 && t - this._ultDrop > 8) { this.drop = 1; this._ultDrop = t; } else this.drop *= Math.exp(-dt * 1.5);
+      for (let i = 0; i < 1024; i++) this.wave[i] *= 0.9;
+    },
+    _suave(dt, t) {
+      // Sin audio: movimiento lento para que no se vea muerto.
+      for (let k = 0; k < N; k++) {
+        const x = k / N;
+        const n = 0.5 + 0.5 * Math.sin(k * 0.21 + t * 1.1) * Math.sin(k * 0.07 - t * 0.7);
+        const v = Math.pow(1 - x, 1.4) * 0.3 * (0.45 + 0.55 * n);
+        this.spec[k] += (v - this.spec[k]) * ease(dt, 0.2);
+      }
+      this.bass = 0.3 + 0.2 * Math.sin(t * 0.6); this.mid = 0.35 + 0.15 * Math.sin(t * 0.9 + 1); this.high = 0.25 + 0.15 * Math.sin(t * 1.3 + 2);
+      this.level = 0.3; this.beat *= Math.exp(-dt * 5); this.kick *= Math.exp(-dt * 6); this.snare *= Math.exp(-dt * 6); this.hat *= Math.exp(-dt * 8);
+      this.energy += (0.3 - this.energy) * ease(dt, 1); this.build *= Math.exp(-dt); this.drop *= Math.exp(-dt * 1.5);
+      const B = this.band; B.sub = B.kick = this.bass; B.body = B.mids = this.mid; B.pres = B.air = this.high;
+      for (let i = 0; i < 1024; i++) this.wave[i] *= 0.9;
+    },
   };
+  return A;
 }
+
+window.audioFft = (b64, sr) => {
+  const bin = atob(b64);
+  const n = bin.length >> 1; // pares real/imag con signo
+  const mags = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let re = bin.charCodeAt(2 * i), im = bin.charCodeAt(2 * i + 1);
+    if (re > 127) re -= 256; if (im > 127) im -= 256;
+    mags[i] = Math.hypot(re, im) / 181;
+  }
+  mags[0] = 0; // el primer par es DC/Nyquist
+  A.nuevoFft(mags, sr || 44100);
+};
 
 let renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
 renderer.setClearColor(0x0d0b0a, 1);
 document.body.appendChild(renderer.domElement);
 
-const A = crearAudioFalso(THREE);
+const A = crearAudio(THREE);
 const vizList = [...buildVisualizers(), ...buildVisualizers2()];
 let index = 0;
 let current = null;
@@ -76,7 +170,7 @@ function cuadro() {
   const ahora = performance.now();
   const dt = Math.min(0.1, (ahora - ultimoT) / 1000);
   ultimoT = ahora;
-  A.actualizar();
+  A.actualizar(dt, ahora / 1000);
   if (current) current.inst.update(dt, ahora / 1000);
   requestAnimationFrame(cuadro);
 }
