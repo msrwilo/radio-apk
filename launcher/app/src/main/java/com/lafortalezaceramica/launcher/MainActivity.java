@@ -73,6 +73,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private TextView textoFecha;
     private TextView textoNombreViz;
     private TextView botonTema;
+    private AppGridAdapter adaptadorApps;
+    private TextView textoTitulo, textoArtista;
     private TextView botonCambiarVista;
     private TextView botonTodasApps;
     private TextView botonCerrarVault;
@@ -116,13 +118,20 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     };
 
     private int ultimaKmh = 0;
+    private float ultimoGiro = 0f;
+
+    @Override
+    public void onGiro(float gradosPorSeg) {
+        ultimoGiro = gradosPorSeg;
+        enviarEstadoViz();
+    }
 
     // La escena «Carretera» necesita los km/h y el modo claro/oscuro
     private void enviarEstadoViz() {
         if (!mostrandoVisualizador || webVisualizador == null) return;
         android.content.SharedPreferences a = getSharedPreferences("viz", MODE_PRIVATE);
         String q = a.getString("quality", "auto").replaceAll("[^a-z]", "");
-        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + ");"
+        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + "," + ultimoGiro + ");"
                 + "window.vizAjustes&&window.vizAjustes(" + a.getInt("auto", 0) + "," + a.getInt("random", 0) + ",'" + q + "')", null);
     }
 
@@ -177,6 +186,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         textoFecha = findViewById(R.id.textoFecha);
         textoNombreViz = findViewById(R.id.textoNombreViz);
         botonTema = findViewById(R.id.botonTema);
+        textoTitulo = findViewById(R.id.textoTitulo);
+        textoArtista = findViewById(R.id.textoArtista);
+        textoTitulo.setSelected(true); // para que corra el titulo largo
         botonCambiarVista = findViewById(R.id.botonCambiarVista);
         botonTodasApps = findViewById(R.id.botonTodasApps);
         botonCerrarVault = findViewById(R.id.botonCerrarVault);
@@ -237,6 +249,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
         GridView gridApps = findViewById(R.id.gridApps);
         AppGridAdapter adapter = new AppGridAdapter(this, apps);
+        adaptadorApps = adapter;
+        adapter.colorTexto = (modoOscuro ? PALETA_OSCURA : PALETA_CLARA)[2];
         gridApps.setAdapter(adapter);
         gridApps.setOnItemClickListener((AdapterView<?> parent, android.view.View view, int position, long id) -> {
             abrirApp(apps.get(position));
@@ -306,6 +320,11 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         public void onSessionDestroyed() {
             elegirControlador();
         }
+
+        @Override
+        public void onMetadataChanged(android.media.MediaMetadata m) {
+            pintarPlay();
+        }
     };
 
     private void iniciarMedia() {
@@ -354,6 +373,33 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             suena = am != null && am.isMusicActive();
         }
         botonAudioPlay.setText(suena ? "II" : "\u25B6");
+        pintarQueSuena();
+    }
+
+    /** Nombre de la cancion y artista (o album) de lo que suena; si no trae datos, el nombre de la app. */
+    private void pintarQueSuena() {
+        String titulo = "", detalle = "";
+        if (controlador != null) {
+            android.media.MediaMetadata m = controlador.getMetadata();
+            if (m != null) {
+                CharSequence t = m.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
+                CharSequence ar = m.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+                CharSequence al = m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM);
+                if (t != null) titulo = t.toString();
+                if (ar != null && ar.length() > 0) detalle = ar.toString();
+                if (al != null && al.length() > 0) detalle = detalle.isEmpty() ? al.toString() : detalle + " \u00B7 " + al;
+            }
+            String app = "";
+            try {
+                PackageManager pm = getPackageManager();
+                app = pm.getApplicationLabel(pm.getApplicationInfo(controlador.getPackageName(), 0)).toString();
+            } catch (Exception ignored) {
+            }
+            if (titulo.isEmpty()) titulo = app;
+            else if (detalle.isEmpty()) detalle = app;
+        }
+        if (!titulo.equals(textoTitulo.getText().toString())) textoTitulo.setText(titulo);
+        textoArtista.setText(detalle);
     }
 
     /** Tocar la tarjeta de audio abre la app que esta sonando (o la radio si no hay ninguna). */
@@ -749,6 +795,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         botonTodasApps.setTextColor(panel);
         botonTodasApps.setBackgroundColor(acento);
         carroAnimado.setModoOscuro(modoOscuro);
+        textoTitulo.setTextColor(textoPrincipal);
+        textoArtista.setTextColor(acento);
+        if (adaptadorApps != null) {
+            adaptadorApps.colorTexto = textoPrincipal;
+            adaptadorApps.notifyDataSetChanged();
+        }
         enviarEstadoViz();
 
         ViewGroup vaultPanel = (ViewGroup) ((ViewGroup) vaultOverlay).getChildAt(0);

@@ -49,6 +49,8 @@ public class CocheDataService extends Service {
         void onTemperatura(float gradosC);
         void onEstadoCan(String texto);
         void onEstadoObd(String texto);
+        /** Giro del coche segun el rumbo del GPS, en grados por segundo (positivo = a la derecha). */
+        default void onGiro(float gradosPorSeg) { }
     }
 
     public class LocalBinder extends Binder {
@@ -67,6 +69,8 @@ public class CocheDataService extends Service {
     private volatile String ultimoEstadoObd = "";
 
     private volatile long ultimoGpsMs = -100000;
+    private float ultimoRumbo = Float.NaN;
+    private long ultimoRumboNs = 0;
     private boolean gpsActivo = false;
 
     private final LocationListener gpsListener = new LocationListener() {
@@ -79,6 +83,24 @@ public class CocheDataService extends Service {
             ultimaVelocidad = kmh;
             final int v = kmh;
             uiHandler.post(() -> notificarVelocidad(v));
+            // Giro: cambio de rumbo entre dos lecturas (solo andando, que parado el rumbo es ruido)
+            float giro = 0f;
+            if (kmh >= 8 && l.hasBearing()) {
+                long t = l.getElapsedRealtimeNanos();
+                if (!Float.isNaN(ultimoRumbo) && t > ultimoRumboNs) {
+                    float d = l.getBearing() - ultimoRumbo;
+                    if (d > 180) d -= 360;
+                    if (d < -180) d += 360;
+                    giro = d / ((t - ultimoRumboNs) / 1e9f);
+                    giro = Math.max(-45f, Math.min(45f, giro));
+                }
+                ultimoRumbo = l.getBearing();
+                ultimoRumboNs = t;
+            } else {
+                ultimoRumbo = Float.NaN;
+            }
+            final float g = giro;
+            uiHandler.post(() -> { for (Listener x : listeners) x.onGiro(g); });
         }
         @Override public void onStatusChanged(String p, int s, android.os.Bundle e) { }
         @Override public void onProviderEnabled(String p) { }

@@ -15,6 +15,9 @@ public class AppGridAdapter extends BaseAdapter {
     private final Context context;
     private final List<AppInfo> apps;
 
+    /** Color del nombre de la app; cambia con el modo claro/oscuro. */
+    public int colorTexto = 0xFFE3D4BD;
+
     public AppGridAdapter(Context context, List<AppInfo> apps) {
         this.context = context;
         this.apps = apps;
@@ -42,7 +45,9 @@ public class AppGridAdapter extends BaseAdapter {
         }
         AppInfo info = apps.get(position);
         ((ImageView) convertView.findViewById(R.id.iconoApp)).setImageDrawable(info.icon);
-        ((TextView) convertView.findViewById(R.id.nombreApp)).setText(info.label);
+        TextView nombre = convertView.findViewById(R.id.nombreApp);
+        nombre.setText(info.label);
+        nombre.setTextColor(colorTexto);
         return convertView;
     }
 }

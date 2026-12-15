@@ -185,6 +185,41 @@
                         android:textSize="13sp"
                         android:letterSpacing="0.05"
                         android:layout_marginTop="2dp" />
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center"
+                        android:layout_marginTop="10dp">
+
+                        <TextView
+                            android:id="@+id/textoTemperatura"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="--"
+                            android:textColor="#E3D4BD"
+                            android:textSize="26sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="°C MOTOR"
+                            android:textColor="#A48161"
+                            android:textSize="10sp"
+                            android:layout_marginLeft="6dp"
+                            android:layout_marginBottom="4dp"
+                            android:layout_gravity="bottom" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/textoObd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="#665A4E"
+                        android:textSize="10sp"
+                        android:layout_marginTop="4dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -198,6 +233,32 @@
                     android:orientation="vertical"
                     android:gravity="center"
                     android:padding="12dp">
+
+                    <TextView
+                        android:id="@+id/textoTitulo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="#E3D4BD"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:gravity="center"
+                        android:singleLine="true"
+                        android:ellipsize="marquee"
+                        android:marqueeRepeatLimit="marquee_forever" />
+
+                    <TextView
+                        android:id="@+id/textoArtista"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="#A48161"
+                        android:textSize="12sp"
+                        android:gravity="center"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="10dp" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -236,41 +297,6 @@
                             android:gravity="center" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center"
-                        android:layout_marginTop="14dp">
-
-                        <TextView
-                            android:id="@+id/textoTemperatura"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="--"
-                            android:textColor="#E3D4BD"
-                            android:textSize="26sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="°C MOTOR"
-                            android:textColor="#A48161"
-                            android:textSize="10sp"
-                            android:layout_marginLeft="6dp"
-                            android:layout_marginBottom="4dp"
-                            android:layout_gravity="bottom" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/textoObd"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text=""
-                        android:textColor="#665A4E"
-                        android:textSize="10sp"
-                        android:layout_marginTop="4dp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

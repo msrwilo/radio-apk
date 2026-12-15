@@ -25,12 +25,13 @@ export function buildCarretera(estado) {
       const roadU = {
         uOff: { value: 0 }, uAsf: { value: new THREE.Color() }, uLin: { value: new THREE.Color() },
         uNoche: { value: 0 }, uKick: { value: 0 }, uFogC: { value: cielo }, uFogN: { value: 40 }, uFogF: { value: 230 },
+        uCurva: { value: 0 },
       };
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(14, LARGO, 1, 1), new THREE.ShaderMaterial({
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(14, LARGO, 1, 160), new THREE.ShaderMaterial({
         uniforms: roadU,
-        vertexShader: `varying vec2 vP; varying float vD;
-          void main(){ vec4 w=modelMatrix*vec4(position,1.0); vP=w.xz; vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
-        fragmentShader: `uniform float uOff,uNoche,uKick,uFogN,uFogF; uniform vec3 uAsf,uLin,uFogC; varying vec2 vP; varying float vD;
+        vertexShader: `uniform float uCurva; varying vec2 vP; varying float vD;
+          void main(){ vec4 w=modelMatrix*vec4(position,1.0); vP=w.xz; float d=min(w.z,0.0); w.x+=uCurva*d*d; vec4 mv=viewMatrix*w; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
+        fragmentShader: `uniform float uCurva,uOff,uNoche,uKick,uFogN,uFogF; uniform vec3 uAsf,uLin,uFogC; varying vec2 vP; varying float vD;
           float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
           void main(){
             float x=abs(vP.x+1.8), z=vP.y-uOff;
@@ -156,12 +157,18 @@ export function buildCarretera(estado) {
       };
 
       const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+      let curva = 0, giro = 0;
       let dist = 0, vel = 0, noche = estado.oscuro ? 1 : 0, ultimoGolpe = 0, balanceo = 0;
       return {
         update(dt, t) {
           // velocidad real, suavizada para que no brinque con cada lectura del GPS
           vel += (estado.kmh / 3.6 - vel) * (1 - Math.exp(-dt / 0.8));
           dist += vel * dt;
+          // giro real (rumbo del GPS): curvatura del camino = giro / velocidad; se suaviza y se limita
+          giro += ((estado.giro || 0) - giro) * (1 - Math.exp(-dt / 0.6));
+          const k = vel > 2 ? (giro * Math.PI / 180) / vel : 0;
+          curva += (Math.max(-0.006, Math.min(0.006, k / 2)) - curva) * (1 - Math.exp(-dt / 0.4));
+          roadU.uCurva.value = curva;
           noche += ((estado.oscuro ? 1 : 0) - noche) * (1 - Math.exp(-dt / 1.5));
 
           cielo.copy(DIA.cielo).lerp(NOCHE.cielo, noche);
@@ -179,7 +186,8 @@ export function buildCarretera(estado) {
             const v = A.spec[bnd[i]] || 0;
             suave[i] += (v - suave[i]) * (1 - Math.exp(-dt / 0.12));
             const alto = bh[i] * (0.45 + Math.pow(suave[i], 1.4) * 1.5);
-            m4.compose(pv.set(bx[i], 0, z), q0, sv.set(bw[i], alto, bd[i]));
+            const dz = Math.min(z, 0);
+            m4.compose(pv.set(bx[i] + curva * dz * dz, 0, z), q0, sv.set(bw[i], alto, bd[i]));
             edif.setMatrixAt(i, m4);
             banda[i] = suave[i];
           }
@@ -192,7 +200,8 @@ export function buildCarretera(estado) {
             if (rz[i] < 50) rz[i] += (rv[i] + vel) * dt;
             const z = rz[i];
             if (z > 12) { rPos.fill(0, i * 6, i * 6 + 6); rCol.fill(0, i * 6, i * 6 + 6); continue; }
-            rPos.set([rx[i], ry[i], z, rx[i], ry[i], z - rl[i]], i * 6);
+            const d1 = Math.min(z, 0), d2 = Math.min(z - rl[i], 0);
+            rPos.set([rx[i] + curva * d1 * d1, ry[i], z, rx[i] + curva * d2 * d2, ry[i], z - rl[i]], i * 6);
             const a = Math.min(1, (z + 220) / 60) * brillo;
             rCol.set([rc[i * 3] * a, rc[i * 3 + 1] * a, rc[i * 3 + 2] * a, 0, 0, 0], i * 6);
           }
@@ -208,7 +217,8 @@ export function buildCarretera(estado) {
 
           const I = A.input || { yaw: 0, pitch: 0 };
           cam.position.set(Math.sin(I.yaw) * 1.5, 2.3 + I.pitch * 1.2, 6.4);
-          cam.lookAt(0, 1.3, -12);
+          cam.lookAt(curva * 144 * 0.6, 1.3, -12);
+          coche.rotation.z = -curva * 12;
           renderer.render(scene, cam);
         },
         resize(w, h) {
