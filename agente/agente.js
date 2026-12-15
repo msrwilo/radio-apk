@@ -11,11 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
+import { execFile } from 'node:child_process';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { crearSimulado } from './proveedores/simulado.js';
 
-const VERSION = '0.1.16';
+const VERSION = '0.1.17';
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const rConfig = path.join(aqui, 'config.json');
 const rEstado = path.join(aqui, 'estado.json');
@@ -275,10 +276,50 @@ function guardarListas() {
 // Una operación a la vez, para que dos órdenes no se pisen.
 let cadena = Promise.resolve();
 let ocupado = 0;
+// 0.1.17: ninguna orden puede quedarse colgada para siempre. Si una tarda más de TIEMPO_ORDEN_MS (Edge congelado,
+// página que no responde), la orden falla con error, el candado se suelta y se recupera Edge. Antes, una sola orden
+// colgada paraba la revisión de cada segundo («pasmado en una canción») y dejaba sin respuesta las órdenes de la app.
+const TIEMPO_ORDEN_MS = 60000;
 function enCola(fn) {
-  const p = cadena.then(async () => { ocupado++; try { return await fn(); } finally { ocupado--; } });
+  const p = cadena.then(async () => {
+    ocupado++;
+    let t;
+    try {
+      return await Promise.race([
+        fn(),
+        new Promise((_, no) => {
+          t = setTimeout(() => {
+            log(`Una orden tardó más de ${TIEMPO_ORDEN_MS / 1000} s`);
+            recuperar('una orden se colgó');
+            no(err(504, 'Prometeo tardó demasiado. Intento recuperarlo, vuelve a probar en unos segundos'));
+          }, TIEMPO_ORDEN_MS);
+        }),
+      ]);
+    } finally { clearTimeout(t); ocupado--; }
+  });
   cadena = p.catch(() => {});
   return p;
+}
+
+// Reinicia Edge cuando no responde. Guarda lo que sonaba para retomarlo en el mismo segundo (ver reanudarTrasActualizar).
+let recuperando = false;
+function matarEdgeDelPerfil() {
+  return new Promise((ok) => {
+    if (process.platform !== 'win32') return ok();
+    const ruta = String(rutaPerfil).replace(/'/g, "''");
+    const ps = `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${ruta}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, () => ok());
+  });
+}
+async function recuperar(motivo) {
+  if (recuperando || cerrando || !ctx) return;
+  recuperando = true;
+  log(`Recupero Edge: ${motivo}`);
+  try { if (!estado.pausado && actual()) escribirJSON(rReanudar, { hora: ahora(), posicion: estado.posicion }); } catch {}
+  const cerrar = ctx.close().catch(() => {});
+  await Promise.race([cerrar, new Promise((r) => setTimeout(r, 8000))]);
+  await matarEdgeDelPerfil(); // si Edge estaba colgado, se mata el de este perfil; el evento «close» lo vuelve a abrir
+  setTimeout(() => { recuperando = false; }, 60000);
 }
 const err = (codigo, mensaje, detalle) => Object.assign(new Error(mensaje), { codigo, detalle });
 
@@ -528,13 +569,20 @@ async function cambioDeYoutube(esperado, s) {
 
 // Revisa el estado real del reproductor cada segundo.
 let ticks = 0;
+let fallosLectura = 0, ultimaPos = -1, desdePos = Date.now(), intentoReanudar = false;
 setInterval(async () => {
   const it = actual();
   // Sin nada en la cola también se mira YouTube: si alguien puso un video a mano en Prometeo, se adopta.
   const prov = it ? proveedores[it.proveedor] : proveedores.youtube;
   if (!prov || ocupado) return;
-  const s = await prov.estado().catch(() => null);
-  if (!s || ocupado) return;
+  // 0.1.17: la lectura tiene límite de 5 s; con 20 fallas seguidas Edge se recupera.
+  const s = await Promise.race([prov.estado().catch(() => null), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  if (ocupado) return;
+  if (!s) {
+    if (conectado && ++fallosLectura >= 20) { fallosLectura = 0; recuperar('Edge no responde a la lectura del reproductor'); }
+    return;
+  }
+  fallosLectura = 0;
   // ¿YouTube cambió de video por su cuenta? Dos lecturas seguidas iguales para no confundirse a media transición.
   if (s.id && (!it || s.id !== it.id) && !s.anuncio && /^[\w-]{11}$/.test(s.id)) {
     if (cambioVisto === s.id) { cambioVisto = null; enCola(() => cambioDeYoutube(it, s)).catch((e) => log(`Cambio de YouTube: ${corto(e)}`)); }
@@ -546,6 +594,18 @@ setInterval(async () => {
   if (s.id === it.id && siguientesId !== it.id && !s.anuncio) refrescarSiguientes(it.id).catch(() => {});
   estado.pausado = s.pausado; estado.posicion = s.posicion;
   estado.envivo = !!s.envivo;
+  // 0.1.17: si dice que suena pero el segundo no avanza, primero se intenta reanudar y luego se recupera Edge.
+  const alFinal = s.duracion && s.posicion >= s.duracion - 3;
+  if (!estado.pausado && !s.envivo && !s.anuncio && !alFinal) {
+    if (Math.abs((s.posicion || 0) - ultimaPos) > 0.5) { ultimaPos = s.posicion || 0; desdePos = Date.now(); intentoReanudar = false; }
+    else {
+      const quieto = Date.now() - desdePos;
+      if (quieto > 40000 && !intentoReanudar) {
+        intentoReanudar = true; log('La canción lleva 40 s sin avanzar; intento reanudar');
+        prov.control('reanudar').catch(() => {});
+      } else if (quieto > 100000) { desdePos = Date.now(); intentoReanudar = false; recuperar('la canción no avanza'); }
+    }
+  } else { desdePos = Date.now(); intentoReanudar = false; }
   if (s.duracion) estado.duracion = s.duracion;
   if (++ticks % 10 === 0 && !estado.pausado) guardar();
   emitir(false);
