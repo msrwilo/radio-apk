@@ -44,4 +44,5 @@ jobs:
           F=FortalezaLauncher-$N.apk
           cp launcher/app/build/outputs/apk/debug/app-debug.apk "$F"
           gh release create "launcher-$N" "$F" --title "Launcher de Fortaleza $N" \
-            --notes "Compilación $N. Instalar con: adb install -r $F" --target "$GITHUB_SHA"
+            --notes "Compilación $N. Instalar con: adb install -r $F
+          sha256: $(sha256sum "$F" | cut -d' ' -f1)" --target "$GITHUB_SHA"

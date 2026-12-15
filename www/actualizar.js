@@ -65,6 +65,42 @@ export function crearActualizador({ toast, opciones }) {
     } finally { ocupado = false; }
   }
 
+  // ---- Launcher del coche (Alduin): el launcher no tiene red en esta ROM, asi que la radio lo actualiza ----
+  const PAQ_LAUNCHER = 'com.lafortalezaceramica.launcher';
+  let listaLauncher = null;
+  async function buscarLauncher() {
+    try {
+      const inst = Number((await A.versionDe({ paquete: PAQ_LAUNCHER })).codigo) || 0;
+      if (!inst) return;   // este equipo no tiene el launcher
+      const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (!r.ok) return;
+      let mejor = null;
+      for (const v of await r.json()) {
+        const m = /^launcher-(\d+)$/.exec(v.tag_name || '');
+        if (!m || v.draft || v.prerelease) continue;
+        const n = +m[1];
+        const apk = (v.assets || []).find(a => a.name === `FortalezaLauncher-${n}.apk`);
+        const h = /sha256:\s*([0-9a-f]{64})/i.exec(v.body || '');
+        if (apk && h && (!mejor || n > mejor.n)) mejor = { n, url: apk.browser_download_url, sha256: h[1].toLowerCase(), nombre: apk.name };
+      }
+      if (!mejor || mejor.n <= inst) return;
+      listaLauncher = { ...mejor, ...(await A.descargar({ url: mejor.url, sha256: mejor.sha256, nombre: mejor.nombre })) };
+      if (String(mejor.n) === leer('radio.actualizacion.posponer.launcher')) return;
+      const op = await elegirOpcion({
+        titulo: 'Versión nueva del launcher del coche',
+        opciones: [
+          { id: 'instalar', texto: `Instalar el launcher ${mejor.n}`, sub: `Tienes el ${inst}. Android pide un toque en «Actualizar».`, icono: 'actualizar' },
+          { id: 'despues', texto: 'Después', sub: 'Te lo vuelve a ofrecer al abrir la radio', icono: 'cerrar' }
+        ]
+      });
+      if (op !== 'instalar') { poner('radio.actualizacion.posponer.launcher', mejor.n); return; }
+      let { permitido } = await A.puedeInstalar();
+      if (!permitido) ({ permitido } = await A.abrirPermiso());
+      if (!permitido) { toast('Sin permiso', 'Activa «Permitir de esta fuente» para la radio'); return; }
+      await A.instalar({ ruta: listaLauncher.ruta });
+    } catch (e) { /* sin internet o sin launcher: se intenta en la siguiente revision */ }
+  }
+
   async function ofrecer() {
     if (!lista || !lista.ruta) return;
     const op = await elegirOpcion({
@@ -92,6 +128,8 @@ export function crearActualizador({ toast, opciones }) {
     pintar(`${instalada} · Buscar actualización`);
     setTimeout(() => buscar(false), 4000);   // al abrir la app (una consulta a GitHub; el límite es 60 por hora)
     setInterval(() => buscar(false), CADA);
+    setTimeout(buscarLauncher, 20000);
+    setInterval(buscarLauncher, CADA);
   })();
   return { buscar };
 }

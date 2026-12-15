@@ -42,6 +42,24 @@ public class ActualizadorPlugin extends Plugin {
         }
     }
 
+    // versionDe({ paquete }) → { codigo }; 0 si no esta instalado. Solo se permite preguntar por el launcher del coche.
+    @PluginMethod
+    public void versionDe(PluginCall call) {
+        String paquete = call.getString("paquete", "");
+        JSObject o = new JSObject();
+        long codigo = 0;
+        if ("com.lafortalezaceramica.launcher".equals(paquete)) {
+            try {
+                PackageInfo p = getContext().getPackageManager().getPackageInfo(paquete, 0);
+                codigo = Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
+            } catch (Exception e) {
+                codigo = 0;
+            }
+        }
+        o.put("codigo", codigo);
+        call.resolve(o);
+    }
+
     private File carpeta() {
         File d = new File(getContext().getCacheDir(), "actualizacion");
         if (!d.exists()) d.mkdirs();
