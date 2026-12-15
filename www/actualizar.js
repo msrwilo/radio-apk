@@ -71,7 +71,7 @@ export function crearActualizador({ toast, opciones }) {
   async function buscarLauncher() {
     try {
       const inst = Number((await A.versionDe({ paquete: PAQ_LAUNCHER })).codigo) || 0;
-      if (!inst) return;   // este equipo no tiene el launcher
+      console.log('Launcher instalado: ' + inst); if (!inst) return;
       const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
       if (!r.ok) return;
       let mejor = null;
@@ -98,7 +98,7 @@ export function crearActualizador({ toast, opciones }) {
       if (!permitido) ({ permitido } = await A.abrirPermiso());
       if (!permitido) { toast('Sin permiso', 'Activa «Permitir de esta fuente» para la radio'); return; }
       await A.instalar({ ruta: listaLauncher.ruta });
-    } catch (e) { /* sin internet o sin launcher: se intenta en la siguiente revision */ }
+    } catch (e) { console.log('Actualizar launcher: ' + ((e && e.message) || e)); }
   }
 
   async function ofrecer() {
