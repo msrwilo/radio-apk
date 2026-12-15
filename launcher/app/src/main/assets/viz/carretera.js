@@ -16,7 +16,7 @@ export function buildCarretera(estado) {
       scene.background = cielo;
       scene.fog = new THREE.Fog(cielo, 40, 230);
 
-      const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 400);
+      const cam = new THREE.PerspectiveCamera(50, 16 / 9, 1.5, 400);
       cam.position.set(0, 2.3, 6.4);
       cam.lookAt(0, 1.3, -12);
 
@@ -88,6 +88,7 @@ export function buildCarretera(estado) {
               vec2 cel=vec2(floor(u/2.4+vS*9.0),floor(v/3.2));
               vec2 fr=vec2(fract(u/2.4+vS*9.0),fract(v/3.2));
               float ven=step(0.2,fr.x)*step(fr.x,0.8)*step(0.22,fr.y)*step(fr.y,0.78);
+              ven*=1.0-smoothstep(70.0,150.0,vD);
               float hh=h(cel+vS*53.0);
               float encendida=step(0.55-vV*0.35,hh);
               float pc=h(cel*1.7+vS*11.0);

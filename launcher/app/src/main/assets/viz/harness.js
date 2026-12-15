@@ -16,8 +16,9 @@ hud.innerHTML = '<div id="hudV" style="font-size:22vh;font-weight:700;line-heigh
 document.body.appendChild(hud);
 const pintarHud = () => {
   document.getElementById('hudV').textContent = String(Math.round(estado.kmh));
-  hud.style.color = estado.oscuro ? '#e8dcc8' : '#2b211b';
-  document.getElementById('hudU').style.color = estado.oscuro ? '#a8916f' : '#8a6c50';
+  hud.style.color = estado.oscuro ? '#ffffff' : '#2b211b';
+  hud.style.textShadow = estado.oscuro ? '0 0 4px #000, 0 0 10px #000, 0 0 22px #000, 0 0 30px rgba(61,232,255,0.55)' : '0 2px 10px rgba(0,0,0,0.35)';
+  document.getElementById('hudU').style.color = estado.oscuro ? '#8ff3ff' : '#8a6c50';
 };
 window.vizEstado = (kmh, oscuro, giro, volante, rpm) => { estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; estado.giro = +giro || 0; estado.volante = (volante === null || volante === undefined) ? null : +volante; estado.rpm = +rpm || 0; pintarHud(); };
 
