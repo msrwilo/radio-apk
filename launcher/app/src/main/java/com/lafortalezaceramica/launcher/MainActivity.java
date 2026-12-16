@@ -177,10 +177,18 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        probarAtrasSiPide(intent);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         iniciarServidorAudio();
         super.onCreate(savedInstanceState);
         mantenerDepuracion();
+        probarAtrasSiPide(getIntent());
         setContentView(R.layout.activity_main);
 
         raiz = findViewById(R.id.raiz);
@@ -659,6 +667,33 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                 uiHandler.postDelayed(this, 20000);
             }
         }, 3000);
+    }
+
+    /**
+     * Abre una app "detras": su tarea se crea sin pasar al frente, asi el launcher no parpadea y
+     * la app (Torque, la radio) arranca sin verse. Devuelve false si el sistema no lo permite.
+     */
+    private boolean lanzarAtras(Intent i) {
+        try {
+            android.app.ActivityOptions o = (android.app.ActivityOptions) android.app.ActivityOptions.class
+                    .getMethod("makeTaskLaunchBehind").invoke(null);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            startActivity(i, o.toBundle());
+            return true;
+        } catch (Throwable t) {
+            Log.w("Launcher", "Lanzar detras no disponible", t);
+            return false;
+        }
+    }
+
+    /** Prueba por adb: am start -n .../.MainActivity --es probarAtras paquete */
+    private void probarAtrasSiPide(Intent it) {
+        if (it == null) return;
+        String pkg = it.getStringExtra("probarAtras");
+        if (pkg == null) return;
+        Intent a = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (a != null) Log.i("Launcher", "probarAtras " + pkg + " -> " + lanzarAtras(a));
     }
 
     // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
