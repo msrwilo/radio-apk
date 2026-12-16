@@ -447,8 +447,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     /** Al encender el coche: si sonaba algo al apagarlo, lo retoma (la radio sigue sola con lo ultimo que sonaba). */
     private void retomarAlArrancar() {
         if (arranqueMediaHecho) return;
-        uiHandler.postDelayed(() -> {
+        uiHandler.postDelayed(new Runnable() { @Override public void run() {
             if (arranqueMediaHecho) return;
+            if (torqueEnCurso) { uiHandler.postDelayed(this, 300); return; }
             arranqueMediaHecho = true;
             android.content.SharedPreferences pm = getSharedPreferences("media", MODE_PRIVATE);
             if (!pm.getBoolean("sonaba", false)) return;
@@ -467,7 +468,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                 @Override public void run() {
                     AudioManager a2 = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                     long t = System.currentTimeMillis() - inicio;
-                    if ((a2 != null && a2.isMusicActive() && t > 1000) || t > 6000) {
+                    if ((a2 != null && a2.isMusicActive() && t > 1000) || t > 14000) {
                         startActivity(new Intent(MainActivity.this, MainActivity.class)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                                         | Intent.FLAG_ACTIVITY_NO_ANIMATION));
@@ -477,7 +478,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                     }
                 }
             }, 500);
-        }, 1500);
+        } }, 3500);
     }
 
     /** Nombre de la cancion y artista (o album) de lo que suena; si no trae datos, el nombre de la app. */
@@ -662,12 +663,14 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
     // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
     private boolean torqueLanzado = false;
+    private volatile boolean torqueEnCurso = false;
 
     private void abrirTorqueUnaVez() {
         if (torqueLanzado) return;
         Intent i = getPackageManager().getLaunchIntentForPackage("org.prowl.torque");
         if (i == null) return;
         torqueLanzado = true;
+        torqueEnCurso = true;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                 | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         try {
@@ -687,6 +690,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                     Intent yo = new Intent(MainActivity.this, MainActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                                     | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    torqueEnCurso = false;
                     startActivity(yo);
                     overridePendingTransition(0, 0);
                 } else {
@@ -738,7 +742,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                     AudioManager a2 = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                     boolean suena = a2 != null && a2.isMusicActive();
                     long t = System.currentTimeMillis() - inicio;
-                    if ((suena && t > 1200) || t > 6000) {
+                    if ((suena && t > 1200) || t > 14000) {
                         Intent yo = new Intent(MainActivity.this, MainActivity.class)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                                         | Intent.FLAG_ACTIVITY_NO_ANIMATION);

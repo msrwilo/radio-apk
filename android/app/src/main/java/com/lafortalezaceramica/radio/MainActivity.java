@@ -30,7 +30,7 @@ public class MainActivity extends BridgeActivity {
             @Override public void run() {
                 AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                 long t = System.currentTimeMillis() - inicio;
-                if ((am != null && am.isMusicActive()) || t > 8000) {
+                if ((am != null && am.isMusicActive()) || t > 12000) {
                     moveTaskToBack(true);
                 } else {
                     h.postDelayed(this, 150);
