@@ -180,6 +180,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     protected void onCreate(Bundle savedInstanceState) {
         iniciarServidorAudio();
         super.onCreate(savedInstanceState);
+        mantenerDepuracion();
         setContentView(R.layout.activity_main);
 
         raiz = findViewById(R.id.raiz);
@@ -633,6 +634,29 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         } catch (Throwable ignored) {
         }
         analizador = null;
+    }
+
+    /**
+     * El sistema del coche apaga las opciones de desarrollador y la depuracion al reiniciar.
+     * Se vuelven a encender solas (hace falta el permiso WRITE_SECURE_SETTINGS, que se da una
+     * sola vez por adb: pm grant com.lafortalezaceramica.launcher android.permission.WRITE_SECURE_SETTINGS).
+     */
+    private void mantenerDepuracion() {
+        uiHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                try {
+                    android.content.ContentResolver cr = getContentResolver();
+                    if (android.provider.Settings.Global.getInt(cr, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 1) {
+                        android.provider.Settings.Global.putInt(cr, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1);
+                    }
+                    if (android.provider.Settings.Global.getInt(cr, android.provider.Settings.Global.ADB_ENABLED, 0) != 1) {
+                        android.provider.Settings.Global.putInt(cr, android.provider.Settings.Global.ADB_ENABLED, 1);
+                    }
+                } catch (Throwable ignored) {
+                }
+                uiHandler.postDelayed(this, 20000);
+            }
+        }, 3000);
     }
 
     // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
