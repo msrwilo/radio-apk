@@ -475,7 +475,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                     }
                 }
             }, 500);
-        }, 6000);
+        }, 1500);
     }
 
     /** Nombre de la cancion y artista (o album) de lo que suena; si no trae datos, el nombre de la app. */
