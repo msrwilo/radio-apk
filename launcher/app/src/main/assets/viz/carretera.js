@@ -11,6 +11,7 @@ export function buildCarretera(estado) {
       renderer.toneMapping = THREE.NoToneMapping;
       const scene = new THREE.Scene();
       const DIA = { cielo: new THREE.Color(0x6db9f0), asfalto: new THREE.Color(0x5d636e), linea: new THREE.Color(0xffffff) };
+      const CREPUSCULO = new THREE.Color(0xf08a4b);
       const NOCHE = { cielo: new THREE.Color(0x14052e), asfalto: new THREE.Color(0x120e1e), linea: new THREE.Color(0x3de8ff) };
       const cielo = new THREE.Color(), tmpC = new THREE.Color();
       scene.background = cielo;
@@ -197,9 +198,10 @@ export function buildCarretera(estado) {
           }
           curva += (objetivo - curva) * (1 - Math.exp(-dt / 0.3));
           roadU.uCurva.value = curva;
-          noche += ((estado.oscuro ? 1 : 0) - noche) * (1 - Math.exp(-dt / 1.5));
+          noche += (((estado.luz === null || estado.luz === undefined) ? (estado.oscuro ? 1 : 0) : 1 - estado.luz) - noche) * (1 - Math.exp(-dt / 1.5));
 
           cielo.copy(DIA.cielo).lerp(NOCHE.cielo, noche);
+          cielo.lerp(CREPUSCULO, Math.max(0, 4 * noche * (1 - noche) - 0.1) * 0.7); // amanecer y atardecer naranjas
           tmpC.copy(cielo).lerp(new THREE.Color(0x6a0f7a), noche * A.bass * 0.4);
           scene.background = tmpC; scene.fog.color.copy(tmpC);
           roadU.uOff.value = dist; roadU.uNoche.value = noche; roadU.uKick.value = A.kick;

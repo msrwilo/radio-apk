@@ -20,7 +20,7 @@ const pintarHud = () => {
   hud.style.textShadow = estado.oscuro ? '0 0 4px #000, 0 0 10px #000, 0 0 22px #000, 0 0 30px rgba(61,232,255,0.55)' : '0 2px 10px rgba(0,0,0,0.35)';
   document.getElementById('hudU').style.color = estado.oscuro ? '#8ff3ff' : '#8a6c50';
 };
-window.vizEstado = (kmh, oscuro, giro, volante, rpm) => { estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; estado.giro = +giro || 0; estado.volante = (volante === null || volante === undefined) ? null : +volante; estado.rpm = +rpm || 0; pintarHud(); };
+window.vizEstado = (kmh, oscuro, giro, volante, rpm, luz) => { estado.luz = (luz === null || luz === undefined) ? null : Math.max(0, Math.min(1, +luz)); estado.kmh = Math.max(0, kmh || 0); estado.oscuro = !!oscuro; estado.giro = +giro || 0; estado.volante = (volante === null || volante === undefined) ? null : +volante; estado.rpm = +rpm || 0; pintarHud(); };
 
 // ---- Audio (E0, 15 dic 2026) ----
 // El launcher manda desde Android el espectro de lo que suene (Visualizer nativo, sesion 0) con

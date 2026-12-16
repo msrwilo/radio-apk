@@ -144,7 +144,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (!mostrandoVisualizador || webVisualizador == null) return;
         android.content.SharedPreferences a = getSharedPreferences("viz", MODE_PRIVATE);
         String q = a.getString("quality", "auto").replaceAll("[^a-z]", "");
-        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + "," + ultimoGiro + "," + (android.os.SystemClock.elapsedRealtime() - volanteMs < 3000 ? ultimoVolante : "null") + "," + ultimoRpm + ");"
+        webVisualizador.evaluateJavascript("window.vizEstado&&window.vizEstado(" + ultimaKmh + "," + modoOscuro + "," + ultimoGiro + "," + (android.os.SystemClock.elapsedRealtime() - volanteMs < 3000 ? ultimoVolante : "null") + "," + ultimoRpm + "," + luzParaViz() + ");"
                 + "window.vizAjustes&&window.vizAjustes(" + a.getInt("auto", 0) + "," + a.getInt("random", 0) + ",'" + q + "')", null);
     }
 
@@ -461,6 +461,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             app.putExtra("oculto", true);
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            programarRegreso(16000);
             try { startActivity(app); overridePendingTransition(0, 0); } catch (Exception e) { return; }
             // Se asoma solo lo que tarda en empezar a sonar y se regresa al launcher.
             final long inicio = System.currentTimeMillis();
@@ -663,6 +664,22 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private volatile boolean torqueEnCurso = false;
     private volatile boolean torqueSinVolver = false; // Torque quedo al frente: la radio (o el cierre) trae de vuelta el launcher
 
+    /**
+     * Red de seguridad: si el sistema congela al launcher mientras Torque o la radio estan al
+     * frente, una alarma lo trae de vuelta. (Los temporizadores del launcher se detienen en segundo plano.)
+     */
+    private void programarRegreso(long ms) {
+        try {
+            android.app.AlarmManager al = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            Intent yo = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            PendingIntent pi = PendingIntent.getActivity(this, 7, yo, PendingIntent.FLAG_UPDATE_CURRENT);
+            al.setExact(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, pi);
+        } catch (Throwable t) {
+            Log.w("Launcher", "No se pudo programar el regreso", t);
+        }
+    }
+
     private boolean radioPorVenir() {
         return !arranqueMediaHecho && getSharedPreferences("media", MODE_PRIVATE).getBoolean("sonaba", false);
     }
@@ -681,6 +698,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         if (i == null) return;
         torqueLanzado = true;
         torqueEnCurso = true;
+        programarRegreso(9000);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                 | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         try {
@@ -1113,7 +1131,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         @Override
         public void run() {
             actualizarTemaAutomatico();
-            uiHandler.postDelayed(this, 60000);
+            uiHandler.postDelayed(this, 30000);
         }
     };
 
@@ -1168,7 +1186,42 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         return new double[]{pref.getFloat("lat", 0), pref.getFloat("lon", 0)};
     }
 
+    /** 0 noche, 1 dia, con transicion suave de unos 12 grados de sol (amanecer y atardecer). Null si el modo esta fijado a mano. */
+    private volatile double luzAuto = -1;
+
+    private String luzParaViz() {
+        if (manualActivo) return modoOscuro ? "0" : "1";
+        if (luzAuto < 0) return "null";
+        return String.format(java.util.Locale.US, "%.3f", luzAuto);
+    }
+
+    private double calcularLuz() {
+        double[] pos = ultimaUbicacion();
+        java.util.Calendar u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        double ahoraMin = u.get(java.util.Calendar.HOUR_OF_DAY) * 60.0 + u.get(java.util.Calendar.MINUTE);
+        double elev;
+        if (pos != null) {
+            int doy = u.get(java.util.Calendar.DAY_OF_YEAR);
+            double g = 2 * Math.PI / 365 * (doy - 1);
+            double eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+                    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+            double dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+                    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+            double lat = Math.toRadians(pos[0]);
+            double h = Math.toRadians((ahoraMin + eq + 4 * pos[1]) / 4 - 180);
+            double sen = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h);
+            elev = Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, sen))));
+        } else {
+            java.util.Calendar l = java.util.Calendar.getInstance();
+            double hora = l.get(java.util.Calendar.HOUR_OF_DAY) + l.get(java.util.Calendar.MINUTE) / 60.0;
+            elev = 60 * Math.sin((hora - 6) / 12 * Math.PI); // aproximado: sale a las 6, se pone a las 18
+        }
+        double x = Math.max(0, Math.min(1, (elev + 6) / 12));
+        return x * x * (3 - 2 * x);
+    }
+
     private void actualizarTemaAutomatico() {
+        luzAuto = calcularLuz();
         int dia = esDeDia() ? 1 : 0;
         if (dia != diaAplicado) {
             diaAplicado = dia;

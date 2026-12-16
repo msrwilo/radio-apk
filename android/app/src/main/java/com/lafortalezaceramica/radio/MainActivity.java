@@ -31,7 +31,14 @@ public class MainActivity extends BridgeActivity {
                 AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                 long t = System.currentTimeMillis() - inicio;
                 if ((am != null && am.isMusicActive()) || t > 12000) {
-                    moveTaskToBack(true);
+                    // Se manda al fondo trayendo al frente la pantalla de inicio (el launcher del coche).
+                    try {
+                        startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                                .addCategory(android.content.Intent.CATEGORY_HOME)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (Exception e) {
+                        moveTaskToBack(true);
+                    }
                 } else {
                     h.postDelayed(this, 150);
                 }
