@@ -177,18 +177,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        probarAtrasSiPide(intent);
-    }
-
-    @Override
     protected void onCreate(Bundle savedInstanceState) {
         iniciarServidorAudio();
         super.onCreate(savedInstanceState);
         mantenerDepuracion();
-        probarAtrasSiPide(getIntent());
         setContentView(R.layout.activity_main);
 
         raiz = findViewById(R.id.raiz);
@@ -460,12 +452,12 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             if (torqueEnCurso) { uiHandler.postDelayed(this, 300); return; }
             arranqueMediaHecho = true;
             android.content.SharedPreferences pm = getSharedPreferences("media", MODE_PRIVATE);
-            if (!pm.getBoolean("sonaba", false)) return;
+            if (!pm.getBoolean("sonaba", false)) { if (torqueSinVolver) traerLauncher(); return; }
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (am != null && am.isMusicActive()) return;
-            if (controlador != null) { controlador.getTransportControls().play(); return; }
+            if (am != null && am.isMusicActive()) { if (torqueSinVolver) traerLauncher(); return; }
+            if (controlador != null) { controlador.getTransportControls().play(); if (torqueSinVolver) traerLauncher(); return; }
             Intent app = getPackageManager().getLaunchIntentForPackage(pm.getString("paquete", RADIO_PKG));
-            if (app == null) return;
+            if (app == null) { if (torqueSinVolver) traerLauncher(); return; }
             app.putExtra("oculto", true);
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
@@ -477,16 +469,13 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                     AudioManager a2 = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                     long t = System.currentTimeMillis() - inicio;
                     if ((a2 != null && a2.isMusicActive() && t > 1000) || t > 14000) {
-                        startActivity(new Intent(MainActivity.this, MainActivity.class)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                                        | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-                        overridePendingTransition(0, 0);
+                        traerLauncher();
                     } else {
                         uiHandler.postDelayed(this, 300);
                     }
                 }
             }, 500);
-        } }, 3500);
+        } }, 1500);
     }
 
     /** Nombre de la cancion y artista (o album) de lo que suena; si no trae datos, el nombre de la app. */
@@ -669,36 +658,22 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }, 3000);
     }
 
-    /**
-     * Abre una app "detras": su tarea se crea sin pasar al frente, asi el launcher no parpadea y
-     * la app (Torque, la radio) arranca sin verse. Devuelve false si el sistema no lo permite.
-     */
-    private boolean lanzarAtras(Intent i) {
-        try {
-            android.app.ActivityOptions o = (android.app.ActivityOptions) android.app.ActivityOptions.class
-                    .getMethod("makeTaskLaunchBehind").invoke(null);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
-                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-            startActivity(i, o.toBundle());
-            return true;
-        } catch (Throwable t) {
-            Log.w("Launcher", "Lanzar detras no disponible", t);
-            return false;
-        }
-    }
-
-    /** Prueba por adb: am start -n .../.MainActivity --es probarAtras paquete */
-    private void probarAtrasSiPide(Intent it) {
-        if (it == null) return;
-        String pkg = it.getStringExtra("probarAtras");
-        if (pkg == null) return;
-        Intent a = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (a != null) Log.i("Launcher", "probarAtras " + pkg + " -> " + lanzarAtras(a));
-    }
-
     // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
     private boolean torqueLanzado = false;
     private volatile boolean torqueEnCurso = false;
+    private volatile boolean torqueSinVolver = false; // Torque quedo al frente: la radio (o el cierre) trae de vuelta el launcher
+
+    private boolean radioPorVenir() {
+        return !arranqueMediaHecho && getSharedPreferences("media", MODE_PRIVATE).getBoolean("sonaba", false);
+    }
+
+    private void traerLauncher() {
+        torqueSinVolver = false;
+        startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        overridePendingTransition(0, 0);
+    }
 
     private void abrirTorqueUnaVez() {
         if (torqueLanzado) return;
@@ -722,12 +697,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
                 if (servicioConectado) servicioCoche.reintentarTorque();
                 boolean listo = servicioConectado && servicioCoche.torqueEnlazado();
                 if (listo || System.currentTimeMillis() - inicio > 6000) {
-                    Intent yo = new Intent(MainActivity.this, MainActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
                     torqueEnCurso = false;
-                    startActivity(yo);
-                    overridePendingTransition(0, 0);
+                    if (radioPorVenir()) torqueSinVolver = true; // la radio entra enseguida y al final se regresa una sola vez
+                    else traerLauncher();
                 } else {
                     uiHandler.postDelayed(this, 300);
                 }
