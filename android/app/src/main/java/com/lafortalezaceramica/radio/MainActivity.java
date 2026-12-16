@@ -1,6 +1,10 @@
 package com.lafortalezaceramica.radio;
 
+import android.content.Context;
+import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import com.getcapacitor.BridgeActivity;
 
 // Actividad principal: registra el complemento Musica y pone el cliente de WebView que sirve la música de la carpeta.
@@ -15,6 +19,24 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new MusicaWebViewClient(bridge));
         // 24 nov 2026 (Wilo): la app arranca directo y la radio suena sin esperar un toque.
         bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        if (getIntent() != null && getIntent().getBooleanExtra("oculto", false)) esconderCuandoSuene();
+    }
+
+    /** El launcher del coche abre la radio solo para que arranque la musica: en cuanto suena, se manda al fondo. */
+    private void esconderCuandoSuene() {
+        final Handler h = new Handler(Looper.getMainLooper());
+        final long inicio = System.currentTimeMillis();
+        h.postDelayed(new Runnable() {
+            @Override public void run() {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                long t = System.currentTimeMillis() - inicio;
+                if ((am != null && am.isMusicActive()) || t > 8000) {
+                    moveTaskToBack(true);
+                } else {
+                    h.postDelayed(this, 150);
+                }
+            }
+        }, 300);
     }
 
     @Override

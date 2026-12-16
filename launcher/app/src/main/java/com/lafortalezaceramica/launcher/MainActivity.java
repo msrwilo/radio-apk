@@ -457,6 +457,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             if (controlador != null) { controlador.getTransportControls().play(); return; }
             Intent app = getPackageManager().getLaunchIntentForPackage(pm.getString("paquete", RADIO_PKG));
             if (app == null) return;
+            app.putExtra("oculto", true);
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             try { startActivity(app); overridePendingTransition(0, 0); } catch (Exception e) { return; }
@@ -721,6 +722,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             if (a != null && a.isMusicActive()) return;
             Intent radio = getPackageManager().getLaunchIntentForPackage(RADIO_PKG);
             if (radio == null) return;
+            radio.putExtra("oculto", true);
             radio.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             try {
