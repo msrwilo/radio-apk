@@ -628,18 +628,32 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         Intent i = getPackageManager().getLaunchIntentForPackage("org.prowl.torque");
         if (i == null) return;
         torqueLanzado = true;
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         try {
             startActivity(i);
+            overridePendingTransition(0, 0);
         } catch (Exception e) {
             return;
         }
-        uiHandler.postDelayed(() -> {
-            Intent yo = new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            startActivity(yo);
-            if (servicioConectado) servicioCoche.reintentarTorque();
-        }, 5000);
+        // En cuanto Torque enlaza (o a los 6 s) se vuelve al launcher sin animacion: Torque
+        // queda corriendo atras, sin que se note.
+        final long inicio = System.currentTimeMillis();
+        uiHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (servicioConectado) servicioCoche.reintentarTorque();
+                boolean listo = servicioConectado && servicioCoche.torqueEnlazado();
+                if (listo || System.currentTimeMillis() - inicio > 6000) {
+                    Intent yo = new Intent(MainActivity.this, MainActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    startActivity(yo);
+                    overridePendingTransition(0, 0);
+                } else {
+                    uiHandler.postDelayed(this, 300);
+                }
+            }
+        }, 600);
     }
 
     private static final String RADIO_PKG = "com.lafortalezaceramica.radio";

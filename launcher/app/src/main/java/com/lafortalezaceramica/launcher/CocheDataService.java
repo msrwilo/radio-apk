@@ -390,6 +390,8 @@ public class CocheDataService extends Service {
         }
     }
 
+    public boolean torqueEnlazado() { return torqueClient != null; }
+
     /** La pantalla ya abrio Torque: se vuelve a intentar enlazar ya. */
     public void reintentarTorque() {
         uiHandler.removeCallbacks(this::conectarConTorque);
