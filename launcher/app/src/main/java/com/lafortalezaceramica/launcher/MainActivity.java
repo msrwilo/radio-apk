@@ -456,10 +456,25 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             if (controlador != null) { controlador.getTransportControls().play(); return; }
             Intent app = getPackageManager().getLaunchIntentForPackage(pm.getString("paquete", RADIO_PKG));
             if (app == null) return;
-            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { startActivity(app); } catch (Exception e) { return; }
-            uiHandler.postDelayed(() -> startActivity(new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)), 2500);
+            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            try { startActivity(app); overridePendingTransition(0, 0); } catch (Exception e) { return; }
+            // Se asoma solo lo que tarda en empezar a sonar y se regresa al launcher.
+            final long inicio = System.currentTimeMillis();
+            uiHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    AudioManager a2 = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    long t = System.currentTimeMillis() - inicio;
+                    if ((a2 != null && a2.isMusicActive() && t > 1000) || t > 6000) {
+                        startActivity(new Intent(MainActivity.this, MainActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                        | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                        overridePendingTransition(0, 0);
+                    } else {
+                        uiHandler.postDelayed(this, 300);
+                    }
+                }
+            }, 500);
         }, 6000);
     }
 
@@ -623,29 +638,6 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     // ---- Torque: si el sistema no deja arrancarlo en segundo plano, se abre una vez como app ----
     private boolean torqueLanzado = false;
 
-    /**
-     * Abre una app en una ventana flotante diminuta pegada a la esquina, para que arranque
-     * (Torque, la radio) sin que se vea ni le robe la pantalla al launcher. Devuelve false si
-     * el sistema no deja abrirla asi.
-     */
-    private boolean lanzarOculta(Intent i) {
-        try {
-            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
-            o.setLaunchBounds(new android.graphics.Rect(dm.widthPixels - 2, dm.heightPixels - 2,
-                    dm.widthPixels, dm.heightPixels));
-            android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
-                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-            startActivity(i, o.toBundle());
-            return true;
-        } catch (Throwable t) {
-            Log.w("Launcher", "Ventana oculta no disponible", t);
-            return false;
-        }
-    }
-
-
     private void abrirTorqueUnaVez() {
         if (torqueLanzado) return;
         Intent i = getPackageManager().getLaunchIntentForPackage("org.prowl.torque");
@@ -653,10 +645,6 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         torqueLanzado = true;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                 | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-        if (lanzarOculta(i)) {
-            uiHandler.postDelayed(() -> { if (servicioConectado) servicioCoche.reintentarTorque(); }, 1500);
-            return;
-        }
         try {
             startActivity(i);
             overridePendingTransition(0, 0);
@@ -709,18 +697,32 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             if (a != null && a.isMusicActive()) return;
             Intent radio = getPackageManager().getLaunchIntentForPackage(RADIO_PKG);
             if (radio == null) return;
-            if (lanzarOculta(radio)) return;
-            radio.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            radio.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             try {
                 startActivity(radio);
+                overridePendingTransition(0, 0);
             } catch (Exception e) {
                 return;
             }
-            uiHandler.postDelayed(() -> {
-                Intent yo = new Intent(this, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                startActivity(yo);
-            }, 3500);
+            // La radio solo se asoma lo que tarda en empezar a sonar; luego se regresa al launcher.
+            final long inicio = System.currentTimeMillis();
+            uiHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    AudioManager a2 = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    boolean suena = a2 != null && a2.isMusicActive();
+                    long t = System.currentTimeMillis() - inicio;
+                    if ((suena && t > 1200) || t > 6000) {
+                        Intent yo = new Intent(MainActivity.this, MainActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                        startActivity(yo);
+                        overridePendingTransition(0, 0);
+                    } else {
+                        uiHandler.postDelayed(this, 300);
+                    }
+                }
+            }, 600);
         }, 1200);
     }
 
