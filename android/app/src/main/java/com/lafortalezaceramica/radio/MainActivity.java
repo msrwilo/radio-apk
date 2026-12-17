@@ -19,7 +19,38 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new MusicaWebViewClient(bridge));
         // 24 nov 2026 (Wilo): la app arranca directo y la radio suena sin esperar un toque.
         bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
-        if (getIntent() != null && getIntent().getBooleanExtra("oculto", false)) esconderCuandoSuene();
+        if (getIntent() != null && getIntent().getBooleanExtra("oculto", false)) {
+            ocultar();
+            esconderCuandoSuene();
+        } else {
+            mostrar();
+        }
+    }
+
+    private boolean oculta = false;
+
+    /** Abierta por el launcher del coche solo para que suene: ventana transparente y sin tocar nada. */
+    private void ocultar() {
+        oculta = true;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        getWindow().getDecorView().setAlpha(0f);
+    }
+
+    /** Abierta por una persona: ventana normal y opaca. */
+    private void mostrar() {
+        oculta = false;
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0D0B0A));
+        getWindow().getDecorView().setAlpha(1f);
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (oculta && !intent.getBooleanExtra("oculto", false)) mostrar();
     }
 
     /** El launcher del coche abre la radio solo para que arranque la musica: en cuanto suena, se manda al fondo. */
