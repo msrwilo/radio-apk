@@ -87,7 +87,7 @@ public class MediaListener extends NotificationListenerService {
             int p = (int) (14 * d);
             fila.setPadding(p, (int) (10 * d), p, (int) (10 * d));
             GradientDrawable fondo = new GradientDrawable();
-            fondo.setColor(0xB0043B3D); // verde azulado de Maps, ~70% opaco
+            fondo.setColor(0xD8043B3D); // verde azulado de Maps, ~85% opaco
             fondo.setCornerRadius(14 * d);
             fila.setBackground(fondo);
             if (icono != null) {
