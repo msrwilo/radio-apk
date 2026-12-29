@@ -23,9 +23,9 @@ Etapa 5B del plan de la radio (vault: `WIKI/sistemas/radio-plan.md`). Reactivada
   - `CarpetaMusica.java`: carpeta elegida con el selector de Android, permiso persistente, recorrido y rutas.
   - `MusicaWebViewClient.java`: sirve `https://localhost/_musica_/<ruta>` con Range (mismo origen: los visualizadores funcionan).
   - `MusicaServicio.java`: servicio en primer plano con sesión de medios (notificación, bloqueo, Bluetooth, volante). En pausa 15 min se quita solo.
-- Segundo plano (29 dic 2026, `app.js?v=39`): `SegundoPlanoPlugin.java` y `www/segundo-plano.js` piden notificaciones, batería sin restricciones y el ajuste de cada marca; renglón «Segundo plano» en Ajustes. `MusicaServicio` mantiene despiertos el procesador y el Wi-Fi mientras suena. «Atrás» manda la app al fondo (antes, en Android 10 y 11, la destruía).
+- Segundo plano (29 dic 2026, `app.js?v=40`): `SegundoPlanoPlugin.java` y `www/segundo-plano.js` piden notificaciones, batería sin restricciones y el ajuste de cada marca; renglón «Segundo plano» en Ajustes. `MusicaServicio` mantiene despiertos el procesador y el Wi-Fi mientras suena. «Atrás» manda la app al fondo (antes, en Android 10 y 11, la destruía).
 - Biblioteca (29 dic 2026): si la carpeta no responde o sale vacía, el escaneo avisa y no borra canciones, favoritos ni listas. **No cambiar `android/firma/debug.keystore`:** si cambia la firma hay que desinstalar y se pierde la música agregada (cambió en las versiones 16 a 21).
-- Launcher (29 dic 2026): los visualizadores usan `Visualizer(0)`, la mezcla de salida de cualquier app; el espectro que manda la radio queda de respaldo.
+- Launcher (29 dic 2026): los visualizadores usan `Visualizer(0)`, la mezcla de salida de cualquier app; el espectro que manda la radio (desde la 40, también el de la música del equipo) queda de respaldo. **No soltar el captador al salir de la pantalla** (launcher 87): las pistas de vía rápida se lo saltan si empezaron antes de que estuviera enganchado.
 - Sin complementos de terceros para lo clave. Dependencia agregada: `androidx.media:media:1.7.0`.
 
 ## Actualización sola (etapa U, 3 dic 2026)
