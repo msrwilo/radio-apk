@@ -6,7 +6,7 @@ import { crearPestanas } from './ui-pestanas.js?v=4';
 import { crearBiblioteca } from './biblioteca.js?v=4';
 import { crearLocal } from './local.js?v=3';
 import { crearBibliotecaMaqueta } from './maqueta.js?v=3';
-const APP_VERSION = 'app.js v39';
+const APP_VERSION = 'app.js v40';
 import { crearReproductorUI } from './ui-reproductor.js?v=4';
 const STREAM_URL = 'https://radio.lafortalezaceramica.com/mp3.ogg';
 const THREE_SOURCES = [
@@ -92,10 +92,11 @@ enviarAlLauncher() {
 if (this.sendT || !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
 const f = new Float32Array(1024), u = new Uint8Array(512); let fallos = 0, pausa = 0;
 this.sendT = setInterval(() => {
-const n = this.nodes; if (!n || !this.active) return;
+// 29 dic 2026: tambien la musica del equipo (this.otra = LocalPlayer), no solo la transmision en vivo.
+const f0 = this.active ? this : this.otra && this.otra.active ? this.otra : null, n = f0 && f0.nodes; if (!n) return;
 if (pausa > 0) { pausa--; return; }
 n.an.getFloatFrequencyData(f);
-if ((this._dbg = (this._dbg || 0) + 1) % 40 === 1) console.log('Espectro: max ' + Math.max(...f).toFixed(1) + ' dB, ctx ' + this.ctx.state + ', t ' + this.el.currentTime.toFixed(1) + ', mode ' + this.mode);
+if ((this._dbg = (this._dbg || 0) + 1) % 40 === 1) console.log('Espectro: max ' + Math.max(...f).toFixed(1) + ' dB, ctx ' + this.ctx.state + ', ' + (f0 === this ? 'radio' : 'musica del equipo'));
 let s = '';
 for (let i = 0; i < 512; i++) { const d = Math.max(f[2 * i], f[2 * i + 1]); s += String.fromCharCode(Math.max(0, Math.min(255, Math.round((d + 100) * 3.2)))); }
 window.Capacitor.Plugins.Espectro.enviar({ sr: Math.round(this.ctx.sampleRate), mags: btoa(s) }).catch(() => { if (++fallos >= 5) { pausa = 150; fallos = 0; } });
@@ -823,6 +824,7 @@ if (F.source !== 'local') return;
 paintPlaying(); paintFranja(); updateMediaSession();
 if (!local.sonando && !local.hayCola) releaseWake();
 });
+radio.otra = local; radio.enviarAlLauncher();
 listoLocal = biblioteca.iniciar().then(() => local.restaurar()).then(() => { paintFranja(); }).catch(e => console.warn('Biblioteca', e));
 }
 }

@@ -561,7 +561,9 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     private void iniciarAnalizador() {
         uiHandler.removeCallbacks(vigilarAnalizador);
         uiHandler.postDelayed(vigilarAnalizador, 4000);
-        if (analizador != null) return;
+        if (analizador != null) { // seguia enganchado, solo dormido
+            try { analizador.setEnabled(true); return; } catch (Throwable t) { soltarAnalizador(); }
+        }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
         android.media.audiofx.Visualizer v = null;
         try {
@@ -606,8 +608,10 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
             boolean suena = am != null && am.isMusicActive();
             if (suena && !captadorVivo()) {
                 reaperturas++;
-                if (reaperturas <= 5 || reaperturas % 10 == 0) Log.i("Launcher", "Captador en cero con musica; se reabre (" + reaperturas + ")");
-                detenerAnalizador();
+                // Tres intentos seguidos y luego uno por minuto: al soltarlo, una pista nueva podria irse por la via rapida.
+                if (reaperturas > 3 && reaperturas % 15 != 0) { uiHandler.postDelayed(this, 4000); return; }
+                Log.i("Launcher", "Captador en cero con musica; se reabre (" + reaperturas + ")");
+                soltarAnalizador();
                 iniciarAnalizador(); // vuelve a programar esta revision
                 return;
             }
@@ -644,14 +648,19 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }, new android.content.IntentFilter("com.lafortalezaceramica.ESPECTRO_AJUSTES"));
     }
 
+    /**
+     * Con el launcher atras se duerme sin soltarlo: mientras siga enganchado, Android no da la via rapida a las pistas
+     * nuevas (la radio la usa), y esa via se salta la mezcla donde escucha el captador.
+     */
     private void detenerAnalizador() {
         uiHandler.removeCallbacks(vigilarAnalizador);
         if (analizador == null) return;
-        try {
-            analizador.setEnabled(false);
-            analizador.release();
-        } catch (Throwable ignored) {
-        }
+        try { analizador.setEnabled(false); } catch (Throwable t) { soltarAnalizador(); }
+    }
+
+    private void soltarAnalizador() {
+        if (analizador == null) return;
+        try { analizador.release(); } catch (Throwable ignored) { }
         analizador = null;
     }
 
@@ -1356,6 +1365,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
     protected void onDestroy() {
         super.onDestroy();
         uiHandler.removeCallbacks(actualizarReloj);
+        detenerAnalizador();
+        soltarAnalizador();
         if (servicioConectado) {
             servicioCoche.removeListener(this);
             unbindService(conexionServicioCoche);

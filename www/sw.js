@@ -1,8 +1,8 @@
 // Guarda la app para que abra sin internet. La radio y el remoto sí necesitan conexión.
 // Red primero: si hay internet siempre se ve la versión nueva; si no, la última guardada.
-const CACHE = 'radio-fortaleza-v8';
+const CACHE = 'radio-fortaleza-v9';
 const LISTA = [
-  './', 'index.html', 'style.css?v=6', 'reproductor.css?v=4', 'remoto.css?v=8', 'app.js?v=39', 'fuentes.js?v=3', 'ui-remoto.js?v=10', 'ui-pestanas.js?v=4',
+  './', 'index.html', 'style.css?v=6', 'reproductor.css?v=4', 'remoto.css?v=8', 'app.js?v=40', 'fuentes.js?v=3', 'ui-remoto.js?v=10', 'ui-pestanas.js?v=4',
   'id3.js?v=1', 'biblioteca.js?v=4', 'ui-reproductor.js?v=4', 'local.js?v=3', 'ui-comun.js?v=1', 'ui-ahora.js?v=3', 'maqueta.js?v=3',
   'visualizers.js?v=8', 'visualizers2.js?v=14', 'vendor/three.module.min.js', 'manifest.webmanifest', 'nativa.js', 'vendor/capacitor.js',
   'icon.svg', 'icon-192.png', 'icon-512.png',
