@@ -9,13 +9,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
+import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
@@ -49,6 +52,9 @@ public class MusicaServicio extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable apagar = () -> { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); };
     private String claveMeta = "";
+    // Mientras suena, el procesador y el Wi-Fi no se duermen: la radio en vivo llega por red y la canción siguiente la pone la web.
+    private PowerManager.WakeLock despierto;
+    private WifiManager.WifiLock wifi;
 
     static synchronized void actualizar(Context c, Datos d) {
         if (d.cambiaPortada) portadaActual = d.portada;
@@ -57,7 +63,12 @@ public class MusicaServicio extends Service {
             final MusicaServicio s = vivo;
             s.h.post(() -> s.aplicar(d));
         } else if (d.reproduciendo) {
-            ContextCompat.startForegroundService(c, new Intent(c, MusicaServicio.class));
+            try {
+                ContextCompat.startForegroundService(c, new Intent(c, MusicaServicio.class));
+            } catch (IllegalStateException e) {
+                // Android 12+: la app está atrás y sin la excepción de batería no deja arrancar el servicio.
+                Log.w("Musica", "Android no dejó arrancar el servicio desde el fondo", e);
+            }
         }
     }
 
@@ -75,6 +86,16 @@ public class MusicaServicio extends Service {
             ch.setDescription("Controles de la radio y de la música");
             ch.setShowBadge(false);
             getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        }
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null) {
+            despierto = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LaFortalezaRadio:musica");
+            despierto.setReferenceCounted(false);
+        }
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wm != null) {
+            wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "LaFortalezaRadio:musica");
+            wifi.setReferenceCounted(false);
         }
         sesion = new MediaSessionCompat(this, "RadioFortaleza");
         sesion.setCallback(new MediaSessionCompat.Callback() {
@@ -100,8 +121,14 @@ public class MusicaServicio extends Service {
         return START_NOT_STICKY;
     }
 
+    private void mantenerDespierto(boolean si) {
+        if (despierto != null) { if (si) despierto.acquire(); else if (despierto.isHeld()) despierto.release(); }
+        if (wifi != null) { if (si) wifi.acquire(); else if (wifi.isHeld()) wifi.release(); }
+    }
+
     private void aplicar(Datos d) {
         if (sesion == null) return;
+        mantenerDespierto(d.reproduciendo);
         String clave = d.titulo + "|" + d.artista + "|" + d.album + "|" + d.duracionMs + "|" + System.identityHashCode(portadaActual);
         if (!clave.equals(claveMeta)) {
             claveMeta = clave;
@@ -184,6 +211,7 @@ public class MusicaServicio extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacks(apagar);
+        mantenerDespierto(false);
         synchronized (MusicaServicio.class) { if (vivo == this) vivo = null; }
         if (sesion != null) { sesion.setActive(false); sesion.release(); sesion = null; }
         super.onDestroy();

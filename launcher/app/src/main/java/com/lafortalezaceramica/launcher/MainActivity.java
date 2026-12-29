@@ -547,16 +547,25 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }
     }
 
-    // ---- Audio real para los visualizadores (Visualizer nativo sobre la mezcla de salida) ----
+    // ---- Audio real para los visualizadores: la mezcla de salida del equipo, suene la app que suene ----
+    // 29 dic 2026: el captador se habia descartado el 15 dic porque «llegaba en cero», pero ese dia el flujo de la
+    // radio estaba en silencio digital. Ahora manda el captador; el espectro que envia la radio queda de respaldo.
     private android.media.audiofx.Visualizer analizador;
+    private long ultimoSonido = 0;      // ultima vez que el captador trajo algo distinto de cero
+    private int reaperturas = 0;
+
+    private boolean captadorVivo() {
+        return ultimoSonido != 0 && SystemClock.elapsedRealtime() - ultimoSonido < 1500;
+    }
 
     private void iniciarAnalizador() {
-        // El captador del sistema llega en cero en esta pantalla; el espectro lo manda la radio (iniciarServidorAudio).
-        if (true) return;
+        uiHandler.removeCallbacks(vigilarAnalizador);
+        uiHandler.postDelayed(vigilarAnalizador, 4000);
         if (analizador != null) return;
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        android.media.audiofx.Visualizer v = null;
         try {
-            final android.media.audiofx.Visualizer v = new android.media.audiofx.Visualizer(sesionDeAudio());
+            v = new android.media.audiofx.Visualizer(0); // 0 = la mezcla de salida
             v.setEnabled(false);
             int[] rango = android.media.audiofx.Visualizer.getCaptureSizeRange();
             v.setCaptureSize(Math.min(rango[1], 1024));
@@ -566,23 +575,47 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
 
                 @Override
                 public void onFftDataCapture(android.media.audiofx.Visualizer vis, byte[] fft, int sr) {
-                    final String b64 = android.util.Base64.encodeToString(fft, android.util.Base64.NO_WRAP);
-                    final int hz = sr / 1000; // sr viene en milihertz
-                    uiHandler.post(() -> {
-                        if (mostrandoVisualizador) {
-                            webVisualizador.evaluateJavascript("window.audioFft&&window.audioFft('" + b64 + "'," + hz + ")", null);
-                        }
-                    });
+                    if (vis != analizador || !mostrandoVisualizador) return;
+                    boolean hay = false;
+                    for (int k = 2; k < fft.length; k++) if (fft[k] > 1 || fft[k] < -1) { hay = true; break; }
+                    if (!hay) return; // silencio: la pagina pasa sola al movimiento suave
+                    if (!captadorVivo()) Log.i("Launcher", "Captador: llega sonido de la mezcla");
+                    ultimoSonido = SystemClock.elapsedRealtime();
+                    reaperturas = 0;
+                    String b64 = android.util.Base64.encodeToString(fft, android.util.Base64.NO_WRAP);
+                    // sr viene en milihertz
+                    webVisualizador.evaluateJavascript("window.audioFft&&window.audioFft('" + b64 + "'," + (sr / 1000) + ")", null);
                 }
-            }, android.media.audiofx.Visualizer.getMaxCaptureRate() / 2, false, true);
+            }, android.media.audiofx.Visualizer.getMaxCaptureRate(), false, true);
             v.setEnabled(true);
             analizador = v;
         } catch (Throwable t) {
+            if (v != null) try { v.release(); } catch (Throwable ignored) { }
             Log.w("Launcher", "No se pudo abrir el analizador de audio", t);
         }
     }
 
-    // La radio manda su espectro por broadcast (el sistema no deja capturar el audio desde aqui)
+    /**
+     * El captador queda pegado a la salida que habia al abrirlo. Si otra app suena por otra salida (o el audio
+     * se reinicia) llega en cero: con musica sonando y sin senal, se cierra y se abre de nuevo.
+     */
+    private final Runnable vigilarAnalizador = new Runnable() {
+        @Override public void run() {
+            if (!mostrandoVisualizador) return;
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            boolean suena = am != null && am.isMusicActive();
+            if (suena && !captadorVivo()) {
+                reaperturas++;
+                if (reaperturas <= 5 || reaperturas % 10 == 0) Log.i("Launcher", "Captador en cero con musica; se reabre (" + reaperturas + ")");
+                detenerAnalizador();
+                iniciarAnalizador(); // vuelve a programar esta revision
+                return;
+            }
+            uiHandler.postDelayed(this, 4000);
+        }
+    };
+
+    // La radio manda su espectro por broadcast: respaldo por si el captador no trae senal
     private android.content.BroadcastReceiver receptorEspectro;
 
     private void iniciarServidorAudio() {
@@ -590,7 +623,7 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         receptorEspectro = new android.content.BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
-                if (!mostrandoVisualizador) return;
+                if (!mostrandoVisualizador || captadorVivo()) return;
                 String m = i.getStringExtra("mags");
                 if (m == null || m.isEmpty()) return;
                 webVisualizador.evaluateJavascript("window.audioMags&&window.audioMags('" + m + "'," + i.getIntExtra("sr", 44100) + ")", null);
@@ -611,22 +644,8 @@ public class MainActivity extends Activity implements CocheDataService.Listener 
         }, new android.content.IntentFilter("com.lafortalezaceramica.ESPECTRO_AJUSTES"));
     }
 
-    // Sesion de la pista que suena (la mezcla 0 llega en silencio en esta pantalla)
-    private int sesionDeAudio() {
-        try {
-            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-            for (android.media.AudioPlaybackConfiguration c : am.getActivePlaybackConfigurations()) {
-                int id = (Integer) c.getClass().getMethod("getClientAudioSessionId").invoke(c);
-                Log.i("Launcher", "Sesion de audio activa: " + id);
-                if (id > 0) return id;
-            }
-        } catch (Throwable t) {
-            Log.w("Launcher", "No se pudo leer la sesion de audio", t);
-        }
-        return 0;
-    }
-
     private void detenerAnalizador() {
+        uiHandler.removeCallbacks(vigilarAnalizador);
         if (analizador == null) return;
         try {
             analizador.setEnabled(false);

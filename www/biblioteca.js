@@ -185,7 +185,7 @@ class ArchivoNativo {
 
 export function crearFuenteNativa() {
   const M = window.radioMusica || (window.radioMusica = window.Capacitor.registerPlugin('Musica'));
-  let nombreCarpeta = '', conectada = false;
+  let nombreCarpeta = '', conectada = false, incompleto = false;
   const tamanos = new Map(); // ruta -> [tamaño, fecha], del último recorrido
 
   async function elegir() {
@@ -198,6 +198,7 @@ export function crearFuenteNativa() {
     disponible: () => true,
     get nombre() { return nombreCarpeta; },
     get conectada() { return conectada; },
+    get incompleto() { return incompleto; }, // el último recorrido no pudo leer alguna subcarpeta
     elegirCarpeta: elegir,
     async reconectar(pedirPermiso = false) {
       const e = await M.estado();
@@ -211,6 +212,7 @@ export function crearFuenteNativa() {
     async *recorrer() {
       if (!conectada) throw new Error('No hay carpeta conectada');
       const r = await M.listar({ ext: [...EXT_AUDIO, ...EXT_VIDEO], ignoradas: [...CARPETAS_IGNORADAS], caratulas: NOMBRES_CARATULA });
+      incompleto = !!r.incompleto;
       const archivos = (r.archivos || []).slice().sort((x, y) => x.ruta.localeCompare(y.ruta));
       const portadas = r.portadas || {};
       const cache = new Map();
@@ -327,6 +329,8 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
       const previas = new Map();
       for (const p of await todo('pistas')) previas.set(p.ruta, p);
       const albumesConPortada = new Set((await pedir(db.transaction('caratulas').objectStore('caratulas').getAllKeys())));
+      // 29 dic 2026: una carpeta que de pronto no trae nada casi siempre es la memoria sin montar. No se borra la biblioteca.
+      if (!archivos.length && previas.size) throw new Error('No encontré música en la carpeta. ¿Está puesta la memoria? Tu biblioteca se conserva.');
       const vistas = new Set();
       const ahora = Date.now();
       let lote = [], hechas = 0;
@@ -409,7 +413,7 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
       await guardarLote();
 
       // 3. Quitar lo que ya no está (solo si el recorrido terminó completo).
-      if (!resumen.cancelado) {
+      if (!resumen.cancelado && !fuente.incompleto) {
         estado.progreso = { etapa: 'guardando', hecho: archivos.length, de: archivos.length }; avisar();
         const tx = db.transaction('pistas', 'readwrite');
         const alm = tx.objectStore('pistas');

@@ -3,7 +3,7 @@
 // «Actualizador») y avisa. Android siempre pide un toque para instalar. Diseño: radio-flujo.md §8.1, radio-backend.md §6.
 import { elegirOpcion, confirmar } from './ui-comun.js?v=1';
 
-const API = 'https://api.github.com/repos/msrwilo/radio-apk/releases?per_page=30';
+const API = 'https://api.github.com/repos/msrwilo/radio-apk/releases?per_page=100';
 const CADA = 6 * 3600 * 1000;
 const K_REVISADO = 'radio.actualizacion.revisado';
 const K_POSPONER = 'radio.actualizacion.posponer';

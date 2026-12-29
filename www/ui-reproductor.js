@@ -1,8 +1,8 @@
 // Pestaña Reproductor (etapa 3): biblioteca con vistas, filtros, índice A–Z, buscador, detalle, listas y favoritos.
 // Las pantallas de la etapa 2 (vacío, elegir carpeta, avance, volver a conectar) siguen igual y se muestran cuando no hay biblioteca que mostrar.
 import { esc, num, tiempo, duracionLarga, ic, crearHoja, elegirOpcion, pedirTexto, confirmar, crearCaratulas, crearVirtual, ordenable, pulsacionLarga, empujar, cerrarItem } from './ui-comun.js?v=1';
-import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=2';
-import { normalizar, caratulaDe } from './biblioteca.js?v=3';
+import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=3';
+import { normalizar, caratulaDe } from './biblioteca.js?v=4';
 
 const VISTAS = [
   { id: 'canciones', n: 'Canciones', i: 'cancion' }, { id: 'albumes', n: 'Álbumes', i: 'album' }, { id: 'artistas', n: 'Artistas', i: 'artista' },

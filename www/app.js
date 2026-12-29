@@ -3,11 +3,11 @@ import { buildVisualizers2 } from './visualizers2.js?v=14';
 import { crearFuentes, crearSesionMedios } from './fuentes.js?v=3';
 import { crearRemotoUI } from './ui-remoto.js?v=10';
 import { crearPestanas } from './ui-pestanas.js?v=4';
-import { crearBiblioteca } from './biblioteca.js?v=3';
-import { crearLocal } from './local.js?v=2';
-import { crearBibliotecaMaqueta } from './maqueta.js?v=2';
-const APP_VERSION = 'app.js v38';
-import { crearReproductorUI } from './ui-reproductor.js?v=3';
+import { crearBiblioteca } from './biblioteca.js?v=4';
+import { crearLocal } from './local.js?v=3';
+import { crearBibliotecaMaqueta } from './maqueta.js?v=3';
+const APP_VERSION = 'app.js v39';
+import { crearReproductorUI } from './ui-reproductor.js?v=4';
 const STREAM_URL = 'https://radio.lafortalezaceramica.com/mp3.ogg';
 const THREE_SOURCES = [
 './vendor/three.module.min.js',
@@ -792,7 +792,9 @@ if (!WE) {
 UI = crearPestanas({ body, store, alPulsarPlay: () => togglePlay(), alPulsarPrev: () => (usaRemoto() ? RM.anterior() : local && local.anterior()), alPulsarNext: () => (usaRemoto() ? RM.siguiente() : local && local.siguiente()), alPulsarInfo: irAAhoraSuena, alCambiar: aplicarPestana, disponible: id => id !== 'reproductor' || !!(biblioteca && biblioteca.disponible()) });
 RM = crearRemotoUI({ seccion: document.getElementById('p-remoto'), store, toast: showToast, alRadio, oyendoLocal: () => F.source === 'local' });
 // Etapa U (3 dic 2026): dentro de la APK, la app busca su versión nueva en GitHub y se actualiza sola (actualizar.js).
-if (ES_APK) import('./actualizar.js?v=1').then(m => m.crearActualizador({ toast: showToast, opciones: document.querySelector('#sheet .opts') })).catch(() => {});
+// 29 dic 2026: permisos para que la música siga en segundo plano (segundo-plano.js).
+if (ES_APK) import('./segundo-plano.js?v=1').then(m => m.crearSegundoPlano({ toast: showToast, opciones: document.querySelector('#sheet .opts') })).catch(() => {});
+if (ES_APK) import('./actualizar.js?v=2').then(m => m.crearActualizador({ toast: showToast, opciones: document.querySelector('#sheet .opts') })).catch(() => {});
 RM.alCambio(() => { paintFranja(); updateMediaSession(); });
 F.onChange(() => RM.refrescar());
 aplicarPestana(UI.actual);

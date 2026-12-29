@@ -15,10 +15,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ActualizadorPlugin.class);
         registerPlugin(PantallaPlugin.class);
         registerPlugin(EspectroPlugin.class);
+        registerPlugin(SegundoPlanoPlugin.class);
         super.onCreate(savedInstanceState);
         bridge.setWebViewClient(new MusicaWebViewClient(bridge));
         // 24 nov 2026 (Wilo): la app arranca directo y la radio suena sin esperar un toque.
         bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        prepararAtras();
         if (getIntent() != null && getIntent().getBooleanExtra("oculto", false)) {
             ocultar();
             esconderCuandoSuene();
@@ -28,6 +30,19 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean oculta = false;
+
+    boolean estaOculta() { return oculta; }
+
+    /** «Atrás» cierra primero lo que esté abierto en la app y luego la manda al fondo: nunca la destruye (la música vive en su WebView). */
+    private void prepararAtras() {
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                android.webkit.WebView w = bridge != null ? bridge.getWebView() : null;
+                if (w != null && w.canGoBack()) w.goBack();
+                else moveTaskToBack(true);
+            }
+        });
+    }
 
     /** Abierta por el launcher del coche solo para que suene: ventana transparente y sin tocar nada. */
     private void ocultar() {

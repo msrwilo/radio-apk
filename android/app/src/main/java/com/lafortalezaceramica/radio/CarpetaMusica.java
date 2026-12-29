@@ -105,12 +105,14 @@ final class CarpetaMusica {
         } catch (Exception ignorada) { /* carpeta ilegible */ }
     }
 
-    // Recorre toda la carpeta. Devuelve { archivos: [{ruta, nombre, carpeta, tamano, modificado}], portadas: {carpeta: ruta} }.
+    // Recorre toda la carpeta. Devuelve { archivos: [{ruta, nombre, carpeta, tamano, modificado}], portadas: {carpeta: ruta}, incompleto }.
+    // Android devuelve un cursor nulo (sin error) si la memoria no está montada: eso no es una carpeta vacía.
     static JSObject listar(Context c, Set<String> extensiones, Set<String> ignoradas, Set<String> caratulas) throws FileNotFoundException {
         Uri arbol = arbol(c);
         if (arbol == null) throw new FileNotFoundException("No hay carpeta");
         JSArray archivos = new JSArray();
         JSObject portadas = new JSObject();
+        boolean incompleto = false;
         List<String[]> pendientes = new ArrayList<>(); // {docId, prefijo}
         pendientes.add(new String[] { DocumentsContract.getTreeDocumentId(arbol), "" });
         while (!pendientes.isEmpty()) {
@@ -119,7 +121,11 @@ final class CarpetaMusica {
             String carpeta = prefijo.isEmpty() ? "" : prefijo.substring(0, prefijo.length() - 1);
             Uri u = DocumentsContract.buildChildDocumentsUriUsingTree(arbol, dir[0]);
             try (Cursor cur = c.getContentResolver().query(u, COLUMNAS, null, null, null)) {
-                if (cur == null) continue;
+                if (cur == null) {
+                    if (prefijo.isEmpty()) throw new FileNotFoundException("La carpeta de música no responde. ¿Está puesta la memoria?");
+                    incompleto = true;
+                    continue;
+                }
                 String portada = null;
                 while (cur.moveToNext()) {
                     String id = cur.getString(0);
@@ -150,6 +156,7 @@ final class CarpetaMusica {
         JSObject r = new JSObject();
         r.put("archivos", archivos);
         r.put("portadas", portadas);
+        r.put("incompleto", incompleto);
         return r;
     }
 
