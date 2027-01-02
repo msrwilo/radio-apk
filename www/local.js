@@ -2,7 +2,7 @@
 // Tiene la misma forma que `Radio` para los visualizadores: `nodes`, `ctx`, `active`.
 // Un solo <audio> y un solo <video> para toda la sesión: se cambia el `src`, no se crean más
 // (cada elemento solo puede pasar una vez por createMediaElementSource).
-import { caratulaDe } from './biblioteca.js?v=4';
+import { caratulaDe } from './biblioteca.js?v=5';
 const GUARDAR_CADA = 5000;
 const aleatorioEn = (arr, desde) => {
   for (let i = arr.length - 1; i > desde; i--) {

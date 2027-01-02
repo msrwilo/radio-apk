@@ -148,12 +148,12 @@ export function pedirTexto({ titulo, valor = '', boton = 'Guardar', marca = '' }
   });
 }
 
-export function confirmar({ titulo, texto, boton = 'Aceptar', peligro = false }) {
+export function confirmar({ titulo, texto, boton = 'Aceptar', no = 'Cancelar', peligro = false }) {
   return new Promise(ok => {
     let res = false;
     const h = crearHoja({
       titulo, clase: 'hoja-texto', alCerrar: () => ok(res),
-      html: `${texto ? `<p class="hoja-parrafo">${esc(texto)}</p>` : ''}<div class="botones"><button type="button" class="boton" data-no>Cancelar</button><button type="button" class="boton principal${peligro ? ' peligro' : ''}" data-si>${esc(boton)}</button></div>`
+      html: `${texto ? `<p class="hoja-parrafo">${esc(texto)}</p>` : ''}<div class="botones"><button type="button" class="boton" data-no>${esc(no)}</button><button type="button" class="boton principal${peligro ? ' peligro' : ''}" data-si>${esc(boton)}</button></div>`
     });
     h.cuerpo.querySelector('[data-si]').addEventListener('click', () => { res = true; h.cerrar(); });
     h.cuerpo.querySelector('[data-no]').addEventListener('click', () => h.cerrar());

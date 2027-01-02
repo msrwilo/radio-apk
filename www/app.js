@@ -2,12 +2,13 @@ import { buildVisualizers } from './visualizers.js?v=8';
 import { buildVisualizers2 } from './visualizers2.js?v=14';
 import { crearFuentes, crearSesionMedios } from './fuentes.js?v=3';
 import { crearRemotoUI } from './ui-remoto.js?v=10';
-import { crearPestanas } from './ui-pestanas.js?v=4';
-import { crearBiblioteca } from './biblioteca.js?v=4';
-import { crearLocal } from './local.js?v=3';
-import { crearBibliotecaMaqueta } from './maqueta.js?v=3';
-const APP_VERSION = 'app.js v40';
-import { crearReproductorUI } from './ui-reproductor.js?v=4';
+import { crearPestanas } from './ui-pestanas.js?v=5';
+import { crearBiblioteca } from './biblioteca.js?v=5';
+import { crearLocal } from './local.js?v=4';
+import { confirmar } from './ui-comun.js?v=1';
+import { crearBibliotecaMaqueta } from './maqueta.js?v=4';
+const APP_VERSION = 'app.js v41';
+import { crearReproductorUI } from './ui-reproductor.js?v=5';
 const STREAM_URL = 'https://radio.lafortalezaceramica.com/mp3.ogg';
 const THREE_SOURCES = [
 './vendor/three.module.min.js',
@@ -52,6 +53,7 @@ this.el = null; this.ctx = null; this.nodes = null;
 this.retry = 0; this.retryTimer = null;
 this.lastTime = 0; this.lastProgress = 0;
 setInterval(() => this.watchdog(), 3000);
+window.addEventListener('online', () => this.revivir());
 }
 get active() { return !!(this.el && !this.el.paused); }
 status(s) { this.state = s; this.onStatus(s, this.mode); }
@@ -109,9 +111,9 @@ try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* */ }
 if (this.nodes) { try { this.nodes.src.disconnect(); this.nodes.an.disconnect(); this.nodes.sp.disconnect(); } catch { /* */ } }
 this.nodes = null;
 }
-play() { this.wanted = true; this.ensureCtx(); this.start(); }
+play() { this.wanted = true; this.retry = 0; this.ensureCtx(); this.start(); }
 start() {
-clearTimeout(this.retryTimer);
+clearTimeout(this.retryTimer); clearInterval(this.redTimer);
 this.build(this.mode === 'cors');
 this.el.src = this.url;
 this.status('connecting');
@@ -121,22 +123,44 @@ if (p) p.catch(err => {
 if (err && err.name === 'NotAllowedError') { this.wanted = false; this.teardown(); this.status('blocked'); }
 });
 }
-pause() { this.wanted = false; clearTimeout(this.retryTimer); this.teardown(); this.status('paused'); }
+pause() { this.wanted = false; clearTimeout(this.retryTimer); clearInterval(this.redTimer); this.teardown(); this.status('paused'); }
 fail() {
 if (!this.wanted) return;
 if (this.mode === 'cors' && !this.triedPlain) { this.triedPlain = true; this.mode = 'plain'; this.start(); return; }
 this.mode = 'cors'; this.triedPlain = false;
 this.teardown();
 this.retry++;
+const programar = () => {
 const delay = Math.min(15000, 1500 * this.retry);
 this.status('retry');
 this.retryTimer = setTimeout(() => { if (this.wanted) this.start(); }, delay);
+};
+if (navigator.onLine !== false && this.retry < 3) { programar(); return; }
+this.status('retry');
+this.hayRed().then(ok => { if (!this.wanted || this.el) return; if (ok) programar(); else this.sinRed(); });
+}
+// ¿Hay internet? Se pregunta al sitio, no a Prometeo: si el sitio responde, lo caído es la radio y se sigue intentando.
+async hayRed() {
+if (navigator.onLine === false) return false;
+const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+try { await fetch('https://lafortalezaceramica.com/radio/manifest.webmanifest?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: c.signal }); return true; }
+catch { return false; } finally { clearTimeout(t); }
+}
+// Sin internet: se deja de reintentar y solo se revisa la red cada 15 s (o cuando el sistema avisa que volvió).
+sinRed() {
+clearTimeout(this.retryTimer); clearInterval(this.redTimer); this.teardown();
+this.status('sinred');
+this.redTimer = setInterval(() => this.revivir(), 15000);
+}
+revivir() {
+if (!this.wanted || this.state !== 'sinred') return;
+this.hayRed().then(ok => { if (ok && this.wanted && this.state === 'sinred') { this.retry = 0; this.start(); } });
 }
 watchdog() {
 if (!this.wanted || !this.el) return;
 const t = this.el.currentTime;
 if (t !== this.lastTime) { this.lastTime = t; this.lastProgress = performance.now(); return; }
-if (performance.now() - this.lastProgress > 14000) { this.mode = 'cors'; this.triedPlain = false; this.lastProgress = performance.now(); this.start(); }
+if (performance.now() - this.lastProgress > 14000) { this.mode = 'cors'; this.triedPlain = false; this.lastProgress = performance.now(); if (navigator.onLine === false) this.sinRed(); else this.start(); }
 }
 }
 const BANDS = { sub: [20, 60], kick: [60, 160], body: [160, 500], mids: [500, 2000], pres: [2000, 6000], air: [6000, 16000] };
@@ -470,7 +494,7 @@ wave(a) { let s = 0; for (let i = 0; i < 64; i++) s += this.v[i]; const amp = Ma
 }
 const STATUS_TXT = {
 ready: 'Listo', connecting: 'Conectando…', buffer: 'Cargando…', live: 'En vivo',
-retry: 'Sin señal · reintentando', paused: 'En pausa', blocked: 'Toca para escuchar'
+retry: 'Sin señal · reintentando', sinred: 'Sin internet', paused: 'En pausa', blocked: 'Toca para escuchar'
 };
 async function main() {
 let THREE;
@@ -517,10 +541,11 @@ function paintFranja() {
 if (!UI) return;
 if (F.source === 'local' && local && local.pista) {
 const p = local.pista, d = local.duracion();
-UI.franja({ titulo: p.titulo, sub: [p.artista, p.album].filter(Boolean).join(' · ') || 'Música de este dispositivo', anterior: true, siguiente: true, progreso: d > 0 ? local.tiempo() / d : 0, imagen: local.portada.chica || null });
+UI.franja({ titulo: p.titulo, sub: [p.artista, p.album].filter(Boolean).join(' · ') || 'Música de este dispositivo', anterior: true, siguiente: true, progreso: d > 0 ? local.tiempo() / d : 0, imagen: local.portada.chica || null, aleatorio: local.aleatorio, repetir: local.repetir });
 return;
 }
-if (usaRemoto()) { const f = RM.franja(); if (f) { UI.franja(f); return; } }
+if (F.source === 'local') { UI.franja({ titulo: 'Tu música', sub: 'Toca una canción', anterior: false, siguiente: false, progreso: null }); return; }
+if (usaRemoto() && radio.state !== 'sinred') { const f = RM.franja(); if (f) { UI.franja(f); return; } }
 const dev = F.source === 'device';
 UI.franja({ titulo: dev ? 'Audio del dispositivo' : 'La Fortaleza Radio', sub: dev ? (silentShown ? 'Sin audio' : 'Visualizando') : $('statusText').textContent, anterior: false, siguiente: false, progreso: null });
 }
@@ -534,6 +559,20 @@ body.classList.remove('sheet');
 if (RM) { if (id === 'remoto') RM.alMostrar(); else RM.alOcultar(); }
 pintarFondo(); paintFranja();
 }
+// 1 ene 2027 (M1): Música solo toca la música del equipo y Radio solo la transmisión. Visuales muestra lo que suene.
+async function fuentePorPestana(id) {
+  try {
+    if (id === 'reproductor' && local) {
+      await listoLocal;
+      if (UI.actual !== 'reproductor') return;
+      await F.setSource('local', { iniciar: false });
+    } else if (id === 'remoto') {
+      if (F.source !== 'radio') await F.setSource('radio');
+      else if (!radio.wanted || radio.state === 'sinred') { radio.play(); requestWake(); paintPlaying(); }
+    }
+    paintFranja();
+  } catch (e) { console.warn('Fuente de la pestaña', e); }
+}
 const paintStatus = () => {
 const s = radio.state, mode = radio.mode;
 let txt = STATUS_TXT[s] || s;
@@ -545,8 +584,28 @@ else if (s === 'live' && silentShown) txt = 'En vivo · sin audio';
 $('statusText').textContent = txt;
 paintFranja();
 };
+let avisado = false; // un solo aviso por corte
+async function avisarSinRed() {
+  if (avisado || F.source !== 'radio' || WE) return;
+  avisado = true;
+  const hayMusica = !!(local && biblioteca && biblioteca.disponible() && (local.hayCola || biblioteca.cache.porRuta.size));
+  if (!hayMusica) { showToast('Sin internet', 'La radio vuelve sola cuando haya red'); return; }
+  // Abierta oculta por el launcher del coche: no hay pantalla donde preguntar, suena la música del equipo.
+  let oculta = false;
+  try { const S = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SegundoPlano; if (S) oculta = !!(await S.estado()).oculta; } catch { /* */ }
+  const si = oculta || await confirmar({ titulo: 'Sin internet', texto: '¿Poner tu música?', boton: 'Poner mi música', no: 'Esperar' });
+  if (!si || F.source !== 'radio' || radio.state !== 'sinred') return;
+  if (UI) { UI.elegir('reproductor'); await listoLocal; }
+  try {
+    await F.setSource('local', { iniciar: false });
+    const ok = local.hayCola ? await local.reanudar() : await local.reproducirAleatorio([...biblioteca.cache.porRuta.keys()]);
+    if (ok) requestWake();
+  } catch (e) { showToast('No se pudo reproducir', (e && e.message) || ''); }
+}
 const radio = new Radio(STREAM_URL, (s, mode) => {
 body.dataset.st = s;
+if (s === 'live') avisado = false;
+if (s === 'sinred') avisarSinRed();
 paintStatus();
 paintPlaying();
 updateMediaSession(isPlaying());
@@ -687,7 +746,10 @@ const intro = $('intro');
 function start() {
 intro.classList.add('hide'); body.classList.remove('intro');
 body.classList.add('menu');
-if (local && store.get('radio.fuente') === 'local' && local.hayCola) {
+const tab = UI ? UI.actual : 'visuales';
+if (local && tab === 'reproductor') {
+F.setSource('local', { iniciar: false }).then(() => (local.hayCola ? local.reanudar() : false)).then(ok => { if (ok) requestWake(); }).catch(e => console.warn('Música', e));
+} else if (local && tab !== 'remoto' && store.get('radio.fuente') === 'local' && local.hayCola) {
 F.setSource('local', { iniciar: false }).then(() => local.reanudar()).then(ok => { if (ok) requestWake(); else F.setSource('radio').catch(() => {}); }).catch(() => { radio.play(); requestWake(); });
 } else { radio.play(); requestWake(); }
 }
@@ -762,7 +824,7 @@ parar: () => device.stop()
 }
 });
 const isPlaying = () => F.source === 'device' || (F.source === 'local' ? local.sonando : radio.wanted);
-const paintPlaying = () => body.classList.toggle('playing', F.source === 'device' || (F.source === 'local' ? local.sonando : (radio.wanted && radio.state !== 'blocked')));
+const paintPlaying = () => body.classList.toggle('playing', F.source === 'device' || (F.source === 'local' ? local.sonando : (radio.wanted && radio.state !== 'blocked' && radio.state !== 'sinred')));
 F.onChange(src => {
 if (src !== 'device') store.set('radio.fuente', src);
 paintSource(); paintPlaying(); paintStatus(); updateMediaSession(isPlaying());
@@ -790,7 +852,7 @@ const irAAhoraSuena = () => {
 const alRadio = () => { F.setSource('radio').then(() => showToast('Radio', 'La Fortaleza en vivo')).catch(() => {}); };
 let listoLocal = Promise.resolve();
 if (!WE) {
-UI = crearPestanas({ body, store, alPulsarPlay: () => togglePlay(), alPulsarPrev: () => (usaRemoto() ? RM.anterior() : local && local.anterior()), alPulsarNext: () => (usaRemoto() ? RM.siguiente() : local && local.siguiente()), alPulsarInfo: irAAhoraSuena, alCambiar: aplicarPestana, disponible: id => id !== 'reproductor' || !!(biblioteca && biblioteca.disponible()) });
+UI = crearPestanas({ body, store, alPulsarPlay: () => togglePlay(), alPulsarPrev: () => (usaRemoto() ? RM.anterior() : local && local.anterior()), alPulsarNext: () => (usaRemoto() ? RM.siguiente() : local && local.siguiente()), alPulsarInfo: irAAhoraSuena, alPulsarAleatorio: () => { local.setAleatorio(!local.aleatorio); paintFranja(); }, alPulsarRepetir: () => { local.ciclarRepetir(); paintFranja(); }, alCambiar: id => { aplicarPestana(id); fuentePorPestana(id); }, disponible: id => id !== 'reproductor' || !!(biblioteca && biblioteca.disponible()) });
 RM = crearRemotoUI({ seccion: document.getElementById('p-remoto'), store, toast: showToast, alRadio, oyendoLocal: () => F.source === 'local' });
 // Etapa U (3 dic 2026): dentro de la APK, la app busca su versión nueva en GitHub y se actualiza sola (actualizar.js).
 // 29 dic 2026: permisos para que la música siga en segundo plano (segundo-plano.js).
@@ -811,7 +873,7 @@ const ok = await local.reproducirAleatorio(rutas); if (ok) requestWake();
 RU = crearReproductorUI({
 seccion: document.getElementById('p-reproductor'), biblioteca, local, store, toast: showToast, version: 'Radio ' + APP_VERSION,
 acciones: {
-reproducir, reproducirAleatorio: aleatorio, radio: alRadio, visuales: () => UI.elegir('visuales'), verReproductor: () => { if (UI.actual !== 'reproductor') UI.elegir('reproductor'); },
+reproducir, reproducirAleatorio: aleatorio, radio: () => UI.elegir('remoto'), visuales: () => UI.elegir('visuales'), verReproductor: () => { if (UI.actual !== 'reproductor') UI.elegir('reproductor'); },
 enCola: async (donde, rutas) => {
 if (!local.hayCola) { await reproducir(rutas, 0, { aleatorio: false }); return; }
 if (donde === 'sig') local.agregarSiguiente(rutas); else local.agregarAlFinal(rutas);
@@ -830,6 +892,8 @@ listoLocal = biblioteca.iniciar().then(() => local.restaurar()).then(() => { pai
 }
 const togglePlay = () => {
 if (F.source === 'device') { F.setSource('radio', { iniciar: false }); return; }
+if (radio.state === 'sinred' && F.source === 'radio') { avisado = false; radio.play(); requestWake(); return; }
+if (F.source === 'local' && !local.hayCola) { showToast('Música', 'Toca una canción para empezar'); return; }
 if (F.source === 'local') { local.alternar().then(ok => { if (ok) requestWake(); else releaseWake(); }); return; }
 if (radio.wanted) { radio.pause(); releaseWake(); }
 else { radio.play(); requestWake(); }

@@ -207,8 +207,133 @@ async function leerV1(file) {
   };
 }
 
+// 1 ene 2027 (M3): además de ID3 se leen m4a/mp4 (átomos ilst), FLAC y Ogg/Opus (comentarios Vorbis).
+export const LECTOR = 2; // subir si cambia lo que se lee: la biblioteca vuelve a leer lo guardado con un número menor
+
+const latin = (b, i, n) => String.fromCharCode(...b.subarray(i, i + n));
+const leBytes = async (file, ini, n) => new Uint8Array(await file.slice(ini, Math.min(file.size, ini + n)).arrayBuffer());
+const utf8 = b => new TextDecoder('utf-8').decode(b).replace(/\0+$/, '').trim();
+
+// Átomos de un MP4: recorre [ini, fin) y entrega { tipo, ini (cuerpo), fin }.
+async function* atomos(file, ini, fin) {
+  let pos = ini;
+  while (pos + 8 <= fin) {
+    const c = await leBytes(file, pos, 16);
+    let tam = entero(c, 0), cab = 8;
+    if (tam === 1) { tam = entero(c, 8) * 4294967296 + entero(c, 12); cab = 16; }
+    else if (tam === 0) tam = fin - pos;
+    if (tam < cab) return;
+    yield { tipo: latin(c, 4, 4), ini: pos + cab, fin: Math.min(fin, pos + tam) };
+    pos += tam;
+  }
+}
+async function hijo(file, ini, fin, tipo) {
+  for await (const a of atomos(file, ini, fin)) if (a.tipo === tipo) return a;
+  return null;
+}
+async function leerMP4(file) {
+  const ini = await leBytes(file, 0, 12);
+  if (ini.length < 12 || latin(ini, 4, 4) !== 'ftyp') return null;
+  const moov = await hijo(file, 0, file.size, 'moov'); if (!moov) return null;
+  const udta = await hijo(file, moov.ini, moov.fin, 'udta'); if (!udta) return null;
+  const meta = await hijo(file, udta.ini, udta.fin, 'meta'); if (!meta) return null;
+  const ilst = await hijo(file, meta.ini + 4, meta.fin, 'ilst'); if (!ilst) return null; // «meta» trae 4 bytes de versión
+  const r = { version: 'mp4' };
+  for await (const a of atomos(file, ilst.ini, ilst.fin)) {
+    const data = await hijo(file, a.ini, a.fin, 'data'); if (!data || data.fin - data.ini <= 8) continue;
+    if (data.fin - data.ini > MAX_ETIQUETA) continue;
+    const d = (await leBytes(file, data.ini, data.fin - data.ini)).subarray(8); // tipo y región
+    if (a.tipo === '\xa9nam') r.titulo = utf8(d);
+    else if (a.tipo === '\xa9ART') r.artista = utf8(d);
+    else if (a.tipo === 'aART') r.artistaAlbum = utf8(d);
+    else if (a.tipo === '\xa9alb') r.album = utf8(d);
+    else if (a.tipo === '\xa9gen') r.genero = utf8(d);
+    else if (a.tipo === 'gnre' && d.length >= 2 && !r.genero) r.genero = GENEROS[((d[0] << 8) | d[1]) - 1] || '';
+    else if (a.tipo === '\xa9day') r.anio = aAnio(utf8(d));
+    else if (a.tipo === 'trkn' && d.length >= 4) r.pista = ((d[2] << 8) | d[3]) || null;
+    else if (a.tipo === 'disk' && d.length >= 4) r.disco = ((d[2] << 8) | d[3]) || null;
+    else if (a.tipo === 'covr' && !r.caratula) { const datos = d.slice(); r.caratula = { datos, tipo: detectarTipoImagen(datos) }; }
+  }
+  return r;
+}
+
+// Comentarios Vorbis («CLAVE=valor»), comunes a FLAC, Ogg Vorbis y Opus.
+const VORBIS = { TITLE: 'titulo', ARTIST: 'artista', ALBUMARTIST: 'artistaAlbum', 'ALBUM ARTIST': 'artistaAlbum', ALBUM: 'album', GENRE: 'genero', DATE: 'anio', YEAR: 'anio', TRACKNUMBER: 'pista', DISCNUMBER: 'disco' };
+const le32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+function imagenFlac(d) {
+  if (d.length < 32) return null;
+  let i = 4; i += 4 + entero(d, i); if (i + 4 > d.length) return null;
+  i += 4 + entero(d, i) + 16; if (i + 4 > d.length) return null;
+  const n = entero(d, i); i += 4; if (!n || i + n > d.length) return null;
+  const datos = d.slice(i, i + n); return { datos, tipo: detectarTipoImagen(datos) };
+}
+function comentarios(b) {
+  const r = { version: 'vorbis' };
+  if (b.length < 8) return r;
+  let i = 4 + le32(b, 0); if (i + 4 > b.length) return r;
+  let n = le32(b, i); i += 4;
+  while (n-- > 0 && i + 4 <= b.length) {
+    const tam = le32(b, i); i += 4; if (i + tam > b.length) break;
+    const t = utf8(b.subarray(i, i + tam)); i += tam;
+    const eq = t.indexOf('='); if (eq < 1) continue;
+    const clave = t.slice(0, eq).toUpperCase(), v = t.slice(eq + 1).trim();
+    if (clave === 'METADATA_BLOCK_PICTURE' && !r.caratula) { try { r.caratula = imagenFlac(Uint8Array.from(atob(v), c => c.charCodeAt(0))); } catch { /* */ } continue; }
+    const campo = VORBIS[clave]; if (!campo || !v || r[campo] != null) continue;
+    r[campo] = campo === 'anio' ? aAnio(v) : campo === 'pista' || campo === 'disco' ? aEntero(v) : v;
+  }
+  return r;
+}
+async function leerFLAC(file) {
+  const c = await leBytes(file, 0, 4);
+  if (latin(c, 0, 4) !== 'fLaC') return null;
+  let pos = 4, r = null, caratula = null;
+  for (let k = 0; k < 64; k++) {
+    const h = await leBytes(file, pos, 4); if (h.length < 4) break;
+    const tipo = h[0] & 0x7f, tam = (h[1] << 16) | (h[2] << 8) | h[3];
+    if (tipo === 4) r = comentarios(await leBytes(file, pos + 4, tam));
+    else if (tipo === 6 && !caratula) caratula = imagenFlac(await leBytes(file, pos + 4, tam));
+    pos += 4 + tam;
+    if (h[0] & 0x80) break;
+  }
+  if (!r && !caratula) return null;
+  return { ...(r || { version: 'vorbis' }), ...(caratula ? { caratula } : {}) };
+}
+async function leerOGG(file) {
+  const b = await leBytes(file, 0, 2 * 1024 * 1024);
+  if (b.length < 27 || latin(b, 0, 4) !== 'OggS') return null;
+  // Junta los paquetes de las páginas: el segundo es el de comentarios.
+  const paquetes = []; let pos = 0, trozos = [];
+  while (pos + 27 <= b.length && paquetes.length < 2 && latin(b, pos, 4) === 'OggS') {
+    const n = b[pos + 26]; let i = pos + 27 + n;
+    for (let s = 0; s < n && paquetes.length < 2; s++) {
+      const tam = b[pos + 27 + s];
+      trozos.push(b.subarray(i, i + tam)); i += tam;
+      if (tam < 255) {
+        const total = new Uint8Array(trozos.reduce((a, t) => a + t.length, 0)); let o = 0;
+        for (const t of trozos) { total.set(t, o); o += t.length; }
+        paquetes.push(total); trozos = [];
+      }
+    }
+    pos = i;
+  }
+  const p = paquetes[1]; if (!p || p.length < 8) return null;
+  if (latin(p, 0, 8) === 'OpusTags') return comentarios(p.subarray(8));
+  if (latin(p, 1, 6) === 'vorbis') return comentarios(p.subarray(7));
+  return null;
+}
+
 export async function leerEtiquetas(file) {
   const vacio = { version: null, titulo: '', artista: '', artistaAlbum: '', album: '', anio: null, pista: null, disco: null, genero: '', caratula: null };
+  let otro = null;
+  for (const lector of [leerMP4, leerFLAC, leerOGG]) {
+    try { otro = await lector(file); } catch { otro = null; }
+    if (otro) break;
+  }
+  if (otro) {
+    const r = { ...vacio, ...otro };
+    r.genero = generoLegible(r.genero);
+    return r;
+  }
   let v2 = null, v1 = null;
   try { v2 = await leerV2(file); } catch { v2 = null; }
   try { v1 = await leerV1(file); } catch { v1 = null; }

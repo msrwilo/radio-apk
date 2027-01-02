@@ -1,8 +1,8 @@
 // Pestaña Reproductor (etapa 3): biblioteca con vistas, filtros, índice A–Z, buscador, detalle, listas y favoritos.
 // Las pantallas de la etapa 2 (vacío, elegir carpeta, avance, volver a conectar) siguen igual y se muestran cuando no hay biblioteca que mostrar.
 import { esc, num, tiempo, duracionLarga, ic, crearHoja, elegirOpcion, pedirTexto, confirmar, crearCaratulas, crearVirtual, ordenable, pulsacionLarga, empujar, cerrarItem } from './ui-comun.js?v=1';
-import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=3';
-import { normalizar, caratulaDe } from './biblioteca.js?v=4';
+import { crearAhoraSuena, crearCola } from './ui-ahora.js?v=4';
+import { normalizar, caratulaDe } from './biblioteca.js?v=5';
 
 const VISTAS = [
   { id: 'canciones', n: 'Canciones', i: 'cancion' }, { id: 'albumes', n: 'Álbumes', i: 'album' }, { id: 'artistas', n: 'Artistas', i: 'artista' },
@@ -70,7 +70,7 @@ export function crearReproductorUI({ seccion, biblioteca: bib, local, store, acc
     const err = e.error ? `<p class="bib-error" role="alert">${esc(e.error)}</p>` : '';
     switch (e.fase) {
       case 'inicio':
-        return '<h2>Reproductor</h2><p class="bib-txt">Leyendo tu biblioteca…</p>';
+        return '<h2>Música</h2><p class="bib-txt">Leyendo tu biblioteca…</p>';
       case 'sin-carpeta':
         return `<span class="bib-icono">${ic('carpeta')}</span><h2>Tu música vive en este dispositivo</h2><p class="bib-txt">La app solo la lee; no la copia ni la sube a ningún lado.</p>${err}
           <button type="button" class="bib-btn principal" data-acc="elegir">Elegir carpeta de música</button>`;
@@ -84,12 +84,12 @@ export function crearReproductorUI({ seccion, biblioteca: bib, local, store, acc
           <div class="bib-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="bibBarra"></i></div>
           <button type="button" class="bib-btn" data-acc="cancelar">Cancelar</button>`;
       case 'error':
-        return `<h2>Reproductor</h2><p class="bib-error" role="alert">${esc(e.error || 'Algo salió mal')}</p>
+        return `<h2>Música</h2><p class="bib-error" role="alert">${esc(e.error || 'Algo salió mal')}</p>
           <button type="button" class="bib-btn principal" data-acc="reintentar">Reintentar</button>`;
       default: { // 'lista' sin canciones
         const u = e.ultimoEscaneo;
         const detalleTxt = u ? `Última actualización: ${cuando(u.fecha)} · ${num(u.nuevas)} nuevas, ${num(u.cambiadas || 0)} cambiadas, ${num(u.quitadas)} quitadas${u.errores ? ` · <span class="bib-aviso">${num(u.errores)} no se pudieron leer</span>` : ''} · ${duracionMs(u.duracionMs)}` : 'Aún no se ha escaneado.';
-        return `<h2>Reproductor</h2><p class="bib-txt">La carpeta está conectada, pero la biblioteca está vacía.</p>
+        return `<h2>Música</h2><p class="bib-txt">La carpeta está conectada, pero la biblioteca está vacía.</p>
           <p class="bib-txt bib-chico">${e.carpeta ? `Carpeta: ${esc(e.carpeta)}<br>` : ''}${detalleTxt}</p>${err}
           <button type="button" class="bib-btn principal" data-acc="actualizar">Escanear la carpeta</button>
           <button type="button" class="bib-btn" data-acc="elegir">Cambiar carpeta</button>`;

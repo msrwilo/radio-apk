@@ -361,3 +361,15 @@ input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2
  .rejilla{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 }
 #franja .fr-art,#franja .fr-txt{cursor:pointer}
+
+/* M2 (1 ene 2027): aleatorio y repetir en la franja cuando suena la música del equipo */
+#franja .fr-modo{color:var(--ink-dim)}
+#franja .fr-modo.on{color:var(--accent);background:rgba(227,212,189,.12)}
+#franja #frRepetir{position:relative}
+#frRepetir sup{display:none;position:absolute;top:6px;right:7px;font-size:11px;font-weight:700}
+#frRepetir.una sup{display:block}
+@media (max-width:520px){
+#franja.con-modos{flex-wrap:wrap;justify-content:center;row-gap:2px}
+#franja.con-modos .fr-txt{flex:1 1 calc(100% - 60px)}
+body.t-otra:not(.intro) #panel{padding-bottom:calc(150px + var(--safe-b))}
+}

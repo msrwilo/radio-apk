@@ -1,6 +1,6 @@
 // Biblioteca de música: acceso a la carpeta (FuenteArchivos), índice en IndexedDB y escaneo por lotes.
 // Esquema: ver «Radio — Esquema del backend» §2 (base `radio-fortaleza`, versión 1).
-import { leerEtiquetas } from './id3.js?v=1';
+import { leerEtiquetas, LECTOR } from './id3.js?v=2';
 
 const BD = 'radio-fortaleza';
 const VERSION = 1;
@@ -282,6 +282,8 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
       estado.fase = r === 'sin-carpeta' ? 'sin-carpeta' : r === 'lista' ? 'lista' : 'permiso';
     } catch (e) { estado.fase = 'error'; estado.error = e.message || String(e); }
     avisar();
+    // 1 ene 2027: si el lector de etiquetas mejoró, la biblioteca se vuelve a leer sola una vez (favoritos y listas se conservan).
+    if (estado.fase === 'lista' && [...cache.porRuta.values()].some(p => p.lector !== LECTOR)) escanear().catch(e => console.warn('Releer biblioteca', e));
     return estado;
   }
 
@@ -351,7 +353,7 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
         vistas.add(a.ruta);
         const previa = previas.get(a.ruta);
         // Las canciones sin álbum leídas antes del 2 dic 2026 no tienen `caratulaId`: se vuelven a leer una vez.
-        const igual = previa && previa.tamano === a.tamano && previa.modificado === a.modificado && (previa.album || previa.caratulaId !== undefined);
+        const igual = previa && previa.lector === LECTOR && previa.tamano === a.tamano && previa.modificado === a.modificado && (previa.album || previa.caratulaId !== undefined);
         if (!igual) {
           try {
             const file = await a.abrir();
@@ -364,7 +366,7 @@ export function crearBiblioteca({ fuente = esNativa() ? crearFuenteNativa() : cr
             const albumId = normalizar(et.artistaAlbum || artista) + '|' + normalizar(album);
             const pista = {
               ...(previa ? { id: previa.id } : {}),
-              ruta: a.ruta, archivo: a.nombre, carpeta: a.carpeta,
+              ruta: a.ruta, archivo: a.nombre, carpeta: a.carpeta, lector: LECTOR,
               tipo: EXT_VIDEO.includes(ext) ? 'video' : 'audio',
               titulo, artista, artistaAlbum: et.artistaAlbum || '', album, genero: et.genero || '',
               anio: et.anio, pista: et.pista, disco: et.disco, albumId,
